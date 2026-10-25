@@ -2,11 +2,12 @@ import type { CaseEmail, TriageResult } from './types'
 import { combineEvidence } from './evidence'
 
 const SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd']
+/** Brand name plus every registrable domain the brand owns. */
 const BRANDS = [
-  { name: 'google', domain: 'google.com' },
-  { name: 'microsoft', domain: 'microsoft.com' },
-  { name: 'apple', domain: 'apple.com' },
-  { name: 'paypal', domain: 'paypal.com' },
+  { name: 'google', domains: ['google.com', 'googleapis.com', 'googlemail.com', 'gmail.com'] },
+  { name: 'microsoft', domains: ['microsoft.com', 'microsoftonline.com', 'live.com', 'office.com'] },
+  { name: 'apple', domains: ['apple.com', 'icloud.com'] },
+  { name: 'paypal', domains: ['paypal.com'] },
 ]
 const URGENCY = ['immediately', 'urgent', 'someone has your password', 'suspended', 'within 24 hours']
 const CREDENTIAL = ['password', 'sign in', 'verify your account']
@@ -21,8 +22,10 @@ function hostOf(url: string): string | null {
 
 const onDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`)
 
+/** The brand must appear as a whole label (or hyphen-separated part of one), not as a substring of a word. */
 function isLookalike(host: string): boolean {
-  return BRANDS.some(b => !onDomain(host, b.domain) && host.includes(b.name))
+  const parts = host.split(/[.-]/)
+  return BRANDS.some(b => parts.includes(b.name) && !b.domains.some(d => onDomain(host, d)))
 }
 
 /** Offline heuristic triage from email content only. */

@@ -50,6 +50,15 @@ describe('scoreEmail', () => {
     const r = scoreEmail(withHref('https://myaccount.google.com/security'))
     expect(r.reasons.some(s => /lookalike/i.test(s))).toBe(false)
   })
+  it('hosts on brand-owned domains are not lookalikes (M7)', () => {
+    const flagged = (u: string) => scoreEmail(withHref(u)).reasons.some(s => /lookalike/i.test(s))
+    expect(flagged('https://www.googleapis.com/x')).toBe(false)
+    expect(flagged('https://login.microsoftonline.com/x')).toBe(false)
+    expect(flagged('https://accounts.google.com/x')).toBe(false)
+    expect(flagged('https://www.pineapple.com/x')).toBe(false)
+    expect(flagged('https://myaccount.google.com-securitysettingpage.tk/x')).toBe(true)
+    expect(flagged('https://paypal-login.example.tk/x')).toBe(true)
+  })
   it('link text host differing from href host is flagged', () => {
     const e = mail({ links: [{ text: 'www.paypal.com', href: f('https://example.org/x') }] })
     expect(scoreEmail(e).reasons.some(s => /different/i.test(s))).toBe(true)

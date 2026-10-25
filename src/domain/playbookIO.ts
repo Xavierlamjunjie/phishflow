@@ -2,6 +2,12 @@ import type { NodeKind, Playbook, PlaybookEdge, PlaybookNode, Verdict } from './
 import { NODE_TYPES } from './nodeTypes'
 
 const VERDICTS: readonly Verdict[] = ['malicious', 'suspicious', 'benign']
+const SECRET_KEY = /key|token|secret/i
+const RESERVED_IDS = ['__proto__', 'constructor', 'prototype']
+const MAX_DURATION_MIN = 10080 // one week
+
+const safeConfig = (config: PlaybookNode['config']): PlaybookNode['config'] =>
+  Object.fromEntries(Object.entries(config).filter(([k]) => !SECRET_KEY.test(k)))
 
 /** Allow-list serialisation: only known Playbook fields are ever written. */
 export function serializePlaybook(p: Playbook): string {
@@ -14,7 +20,7 @@ export function serializePlaybook(p: Playbook): string {
       position: { x: n.position.x, y: n.position.y },
       durationMin: n.durationMin,
       attackTags: [...n.attackTags],
-      config: { ...n.config },
+      config: safeConfig(n.config),
     })),
     edges: p.edges.map((e) => {
       const edge: PlaybookEdge = { id: e.id, source: e.source, target: e.target }
@@ -35,6 +41,7 @@ function parseNode(raw: unknown, i: number): PlaybookNode {
   if (!isObj(raw)) return bad(`Node #${i + 1} is not an object`)
   const id = raw.id
   if (typeof id !== 'string' || id === '') return bad(`Node #${i + 1} has no valid id`)
+  if (RESERVED_IDS.includes(id)) return bad(`Node id "${id}" is reserved and not allowed`)
   const kind = raw.kind
   if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(NODE_TYPES, kind)) {
     return bad(`Node "${id}" has unknown kind "${String(kind)}"`)
@@ -43,7 +50,9 @@ function parseNode(raw: unknown, i: number): PlaybookNode {
   const pos = raw.position
   if (!isObj(pos) || !isNum(pos.x) || !isNum(pos.y)) return bad(`Node "${id}" has an invalid position`)
   const d = raw.durationMin
-  if (!isNum(d) || d < 0) return bad(`Node "${id}" has an invalid durationMin (must be a number >= 0)`)
+  if (!isNum(d) || d < 0 || d > MAX_DURATION_MIN) {
+    return bad(`Node "${id}" has an invalid durationMin (must be a number from 0 to ${MAX_DURATION_MIN})`)
+  }
   const tags = raw.attackTags
   if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string')) {
     return bad(`Node "${id}" has invalid attackTags (must be a list of strings)`)
@@ -51,6 +60,7 @@ function parseNode(raw: unknown, i: number): PlaybookNode {
   if (!isObj(raw.config)) return bad(`Node "${id}" is missing config`)
   const config: PlaybookNode['config'] = {}
   for (const [k, v] of Object.entries(raw.config)) {
+    if (SECRET_KEY.test(k) || RESERVED_IDS.includes(k)) continue
     if (typeof v === 'number' ? !isNum(v) : typeof v !== 'string' && typeof v !== 'boolean') {
       return bad(`Node "${id}" config "${k}" must be a string, boolean or finite number`)
     }
@@ -64,6 +74,7 @@ function parseEdge(raw: unknown, i: number, ids: Set<string>): PlaybookEdge {
   if (!isObj(raw)) return bad(`Edge #${i + 1} is not an object`)
   const { id, source, target, branch } = raw
   if (typeof id !== 'string' || id === '') return bad(`Edge #${i + 1} has no valid id`)
+  if (RESERVED_IDS.includes(id)) return bad(`Edge id "${id}" is reserved and not allowed`)
   if (typeof source !== 'string' || typeof target !== 'string') return bad(`Edge "${id}" needs string source and target`)
   for (const end of [source, target]) {
     if (!ids.has(end)) return bad(`Edge "${id}" references missing node "${end}"`)
@@ -94,6 +105,11 @@ export function parsePlaybook(text: string): Result {
       ids.add(n.id)
     }
     const edges = raw.edges.map((e, i) => parseEdge(e, i, ids))
+    const edgeIds = new Set<string>()
+    for (const e of edges) {
+      if (edgeIds.has(e.id)) return { ok: false, error: `Duplicate edge id "${e.id}"` }
+      edgeIds.add(e.id)
+    }
     return { ok: true, playbook: { schemaVersion: 1, id: raw.id, name: raw.name, nodes, edges } }
   } catch (e) {
     return { ok: false, error: e instanceof Bad ? e.message : 'Could not read playbook' }

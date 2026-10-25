@@ -81,4 +81,34 @@ describe('playbookIO', () => {
       expect(Object.keys(def.defaultConfig).filter((k) => /key|token|secret/i.test(k))).toEqual([])
     }
   })
+  it('drops secret-looking config keys on serialize and parse (I7)', () => {
+    const p = base() as any
+    p.nodes[0].config.apiKey = 'sk-1'; p.nodes[0].config.authToken = 't'; p.nodes[0].config.clientSecret = 's'
+    const out = serializePlaybook(p)
+    expect(out).not.toMatch(/apiKey|authToken|clientSecret|sk-1/)
+    const r = parsePlaybook(JSON.stringify(p))
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(Object.keys(r.playbook.nodes[0].config).filter((k) => /key|token|secret/i.test(k))).toEqual([])
+      expect(r.playbook).toEqual(base())
+    }
+  })
+  it('rejects prototype-polluting ids (M6)', () => {
+    for (const bad of ['__proto__', 'constructor', 'prototype']) {
+      const p = base(); p.nodes[0].id = bad
+      expect(err(p)).toMatch(/reserved|not allowed/i)
+      const q = base(); q.edges[0].id = bad
+      expect(err(q)).toMatch(/reserved|not allowed/i)
+    }
+  })
+  it('rejects duplicate edge ids (M6)', () => {
+    const p = base(); p.edges.push({ ...p.edges[0] })
+    expect(err(p)).toMatch(/duplicate edge/i)
+  })
+  it('rejects durations over one week (M6)', () => {
+    const p = base(); p.nodes[0].durationMin = 10081
+    expect(err(p)).toMatch(/durationMin/)
+    const ok = base(); ok.nodes[0].durationMin = 10080
+    expect(parsePlaybook(JSON.stringify(ok)).ok).toBe(true)
+  })
 })
