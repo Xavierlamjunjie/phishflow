@@ -39,7 +39,7 @@ describe('simulate', () => {
     expect(r.outcome.kind).toBe('stopped')
     expect(r.outcome.stoppedAtStepId).toBe('click')
     for (const id of ['headers', 'urls', 'ai', 'verdict']) expect(st(r, id)).toBe('caught')
-    expect(r.nodeResults.verdict.endMin).toBe(97) // brief says 87, omits the +10 twoPersonApproval in effectiveDuration
+    expect(r.nodeResults.verdict.endMin).toBe(87)
     expect(Object.values(r.nodeResults).some((n) => n.status === 'missed' || n.status === 'too-late')).toBe(false)
   })
   it('improved -> contained before login (assume-breach)', () => {
@@ -48,7 +48,7 @@ describe('simulate', () => {
     expect(r.outcome.reason).toContain('Attacker logs in')
     expect(st(r, 'contain')).toBe('caught')
     expect(st(r, 'verdict')).toBe('too-late')
-    expect(r.nodeResults.contain.endMin).toBe(112) // brief says 102, same +10
+    expect(r.nodeResults.contain.endMin).toBe(102)
     expect(tOf(r, 'click')).toBe(10)
   })
   it('slow containment loses', () => {
