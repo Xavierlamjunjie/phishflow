@@ -6,6 +6,7 @@ import type { TriageResult } from '../src/domain/types';
 import { validateTriage } from './validate';
 
 export type ClaudeResult = { ok: true; triage: TriageResult } | { ok: false; error: string };
+export type SpawnFn = typeof spawn;
 export const TIMEOUT_ERROR = 'timeout';
 
 export const TRIAGE_SCHEMA_JSON = JSON.stringify({
@@ -34,29 +35,68 @@ export function buildClaudeArgs(opts: { model?: string }): string[] {
   ];
 }
 
+const MAX_STDOUT = 1024 * 1024;
+const STDERR_TAIL = 2048;
+const KILL_GRACE_MS = 2000;
+
+function pickModel(usage: unknown): string {
+  if (typeof usage !== 'object' || usage === null) return 'unknown';
+  let best: string | undefined;
+  let bestOut = -1;
+  let bestCost = -1;
+  for (const [key, val] of Object.entries(usage)) {
+    if (typeof val !== 'object' || val === null) continue;
+    const v = val as Record<string, unknown>;
+    const out = typeof v.outputTokens === 'number' ? v.outputTokens : 0;
+    const cost = typeof v.costUSD === 'number' ? v.costUSD : 0;
+    if (out > bestOut || (out === bestOut && cost > bestCost)) { best = key; bestOut = out; bestCost = cost; }
+  }
+  return best ?? 'unknown';
+}
+
 export function parseClaudeOutput(stdout: string): ClaudeResult {
   let j: unknown;
   try { j = JSON.parse(stdout); } catch { return { ok: false, error: 'claude output is not JSON' }; }
   if (typeof j !== 'object' || j === null) return { ok: false, error: 'claude output is not an object' };
   const o = j as Record<string, unknown>;
-  if (o.is_error !== false) return { ok: false, error: 'claude reported an error' };
+  if (o.is_error !== false) {
+    const sub = typeof o.subtype === 'string' ? o.subtype : 'unknown';
+    const detail = typeof o.result === 'string' ? o.result.slice(0, 200) : '';
+    return { ok: false, error: `claude reported an error (${sub})${detail ? ': ' + detail : ''}` };
+  }
   if (o.structured_output === undefined) return { ok: false, error: 'missing structured_output' };
   const v = validateTriage(o.structured_output);
   if (!v.ok) return { ok: false, error: v.error };
-  const usage = o.modelUsage;
-  const model = typeof usage === 'object' && usage !== null ? Object.keys(usage)[0] : undefined;
-  return { ok: true, triage: { ...v.value, provider: 'claude-code', ...(model ? { model } : {}) } };
+  return { ok: true, triage: { ...v.value, provider: 'claude-code', model: pickModel(o.modelUsage) } };
+}
+
+function taskkill(pid: number): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const k = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { shell: false, windowsHide: true });
+      const t = setTimeout(resolve, 5000);
+      const fin = () => { clearTimeout(t); resolve(); };
+      k.on('error', fin);
+      k.on('close', fin);
+    } catch { resolve(); }
+  });
 }
 
 export async function runClaude(
   emailText: string,
-  opts: { model?: string; timeoutMs?: number } = {},
+  opts: { timeoutMs?: number; spawnFn?: SpawnFn; signal?: AbortSignal } = {},
 ): Promise<ClaudeResult> {
   const timeoutMs = opts.timeoutMs ?? 60000;
+  const spawnFn = opts.spawnFn ?? spawn;
+  const signal = opts.signal;
   const cwd = await mkdtemp(join(tmpdir(), 'phishflow-'));
+  let onAbort: (() => void) | undefined;
   try {
+    if (signal?.aborted) return { ok: false, error: 'aborted' };
     return await new Promise<ClaudeResult>((resolve) => {
       let settled = false;
+      let terminating = false;
+      let closed = false;
       let timer: NodeJS.Timeout | undefined;
       const done = (r: ClaudeResult) => {
         if (settled) return;
@@ -64,21 +104,50 @@ export async function runClaude(
         clearTimeout(timer);
         resolve(r);
       };
-      const child = spawn('claude', buildClaudeArgs({ model: opts.model }), { cwd, shell: false, windowsHide: true });
-      timer = setTimeout(() => { child.kill(); done({ ok: false, error: TIMEOUT_ERROR }); }, timeoutMs);
+      let child: ReturnType<SpawnFn>;
+      try {
+        child = spawnFn('claude', buildClaudeArgs({}), { cwd, shell: false, windowsHide: true });
+      } catch {
+        return done({ ok: false, error: 'could not start claude' });
+      }
+      const closedP = new Promise<void>((r) => child.once('close', () => { closed = true; r(); }));
+      const terminate = async (result: ClaudeResult) => {
+        if (settled || terminating) return;
+        terminating = true;
+        clearTimeout(timer);
+        try { child.kill(); } catch { /* already gone */ }
+        let grace: NodeJS.Timeout | undefined;
+        await Promise.race([closedP, new Promise<void>((r) => { grace = setTimeout(r, KILL_GRACE_MS); })]);
+        clearTimeout(grace);
+        if (!closed && process.platform === 'win32' && child.pid) await taskkill(child.pid);
+        done(result);
+      };
+      timer = setTimeout(() => { void terminate({ ok: false, error: TIMEOUT_ERROR }); }, timeoutMs);
+      if (signal) { onAbort = () => { void terminate({ ok: false, error: 'aborted' }); }; signal.addEventListener('abort', onAbort, { once: true }); }
       let out = '';
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (d: string) => { out += d; });
-      child.stderr.resume();
-      child.on('error', () => done({ ok: false, error: 'could not start claude' }));
+      let err = '';
+      child.stdout!.setEncoding('utf8');
+      child.stdout!.on('data', (d: string) => {
+        if (terminating) return;
+        out += d;
+        if (out.length > MAX_STDOUT) { out = ''; void terminate({ ok: false, error: 'output too large' }); }
+      });
+      child.stderr!.setEncoding('utf8');
+      child.stderr!.on('data', (d: string) => { err = (err + d).slice(-STDERR_TAIL); });
+      child.on('error', () => { if (!terminating) done({ ok: false, error: 'could not start claude' }); });
       child.on('close', (code) => {
-        if (code !== 0 && !out.trim()) return done({ ok: false, error: `claude exited with code ${code}` });
+        if (terminating) return;
+        if (code !== 0 && !out.trim()) {
+          const why = err.trim().replace(/s+/g, ' ').slice(-200);
+          return done({ ok: false, error: `claude exited ${code}${why ? ': ' + why : ''}` });
+        }
         done(parseClaudeOutput(out));
       });
-      child.stdin.on('error', () => {});
-      child.stdin.end(emailText);
+      child.stdin!.on('error', () => {});
+      child.stdin!.end(emailText);
     });
   } finally {
-    await rm(cwd, { recursive: true, force: true }).catch(() => {});
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
 }
