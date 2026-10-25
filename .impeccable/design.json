@@ -1,0 +1,585 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-25T12:16:28.962Z",
+  "title": "Design System: PhishFlow",
+  "extensions": {
+    "colorMeta": {
+      "surface-canvas": {
+        "role": "neutral",
+        "displayName": "Canvas Carbon",
+        "canonical": "oklch(0.17 0.006 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 70)",
+          "oklch(0.26 0.006 70)",
+          "oklch(0.37 0.006 70)",
+          "oklch(0.48 0.006 70)",
+          "oklch(0.59 0.006 70)",
+          "oklch(0.7 0.006 70)",
+          "oklch(0.82 0.006 70)",
+          "oklch(0.94 0.006 70)"
+        ]
+      },
+      "surface-shell": {
+        "role": "neutral",
+        "displayName": "Shell Carbon",
+        "canonical": "oklch(0.205 0.007 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.007 70)",
+          "oklch(0.26 0.007 70)",
+          "oklch(0.37 0.007 70)",
+          "oklch(0.48 0.007 70)",
+          "oklch(0.59 0.007 70)",
+          "oklch(0.7 0.007 70)",
+          "oklch(0.82 0.007 70)",
+          "oklch(0.94 0.007 70)"
+        ]
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "Cell Carbon",
+        "canonical": "oklch(0.235 0.008 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.008 70)",
+          "oklch(0.26 0.008 70)",
+          "oklch(0.37 0.008 70)",
+          "oklch(0.48 0.008 70)",
+          "oklch(0.59 0.008 70)",
+          "oklch(0.7 0.008 70)",
+          "oklch(0.82 0.008 70)",
+          "oklch(0.94 0.008 70)"
+        ]
+      },
+      "surface-overlay": {
+        "role": "neutral",
+        "displayName": "Overlay Carbon",
+        "canonical": "oklch(0.265 0.009 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.009 70)",
+          "oklch(0.26 0.009 70)",
+          "oklch(0.37 0.009 70)",
+          "oklch(0.48 0.009 70)",
+          "oklch(0.59 0.009 70)",
+          "oklch(0.7 0.009 70)",
+          "oklch(0.82 0.009 70)",
+          "oklch(0.94 0.009 70)"
+        ]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "Hover Carbon",
+        "canonical": "oklch(0.29 0.009 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.009 70)",
+          "oklch(0.26 0.009 70)",
+          "oklch(0.37 0.009 70)",
+          "oklch(0.48 0.009 70)",
+          "oklch(0.59 0.009 70)",
+          "oklch(0.7 0.009 70)",
+          "oklch(0.82 0.009 70)",
+          "oklch(0.94 0.009 70)"
+        ]
+      },
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "Sunken Carbon",
+        "canonical": "oklch(0.145 0.005 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 70)",
+          "oklch(0.26 0.005 70)",
+          "oklch(0.37 0.005 70)",
+          "oklch(0.48 0.005 70)",
+          "oklch(0.59 0.005 70)",
+          "oklch(0.7 0.005 70)",
+          "oklch(0.82 0.005 70)",
+          "oklch(0.94 0.005 70)"
+        ]
+      },
+      "border-subtle": {
+        "role": "neutral",
+        "displayName": "border subtle",
+        "canonical": "oklch(0.32 0.008 70)"
+      },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "border strong",
+        "canonical": "oklch(0.52 0.01 70)"
+      },
+      "grid-dot": {
+        "role": "neutral",
+        "displayName": "grid dot",
+        "canonical": "oklch(0.33 0.008 70)"
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "Bone Ink",
+        "canonical": "oklch(0.95 0.012 85)",
+        "tonalRamp": [
+          "oklch(0.15 0.012 85)",
+          "oklch(0.26 0.012 85)",
+          "oklch(0.37 0.012 85)",
+          "oklch(0.48 0.012 85)",
+          "oklch(0.59 0.012 85)",
+          "oklch(0.7 0.012 85)",
+          "oklch(0.82 0.012 85)",
+          "oklch(0.94 0.012 85)"
+        ]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "Bone Ink 2",
+        "canonical": "oklch(0.8 0.012 80)",
+        "tonalRamp": [
+          "oklch(0.15 0.012 80)",
+          "oklch(0.26 0.012 80)",
+          "oklch(0.37 0.012 80)",
+          "oklch(0.48 0.012 80)",
+          "oklch(0.59 0.012 80)",
+          "oklch(0.7 0.012 80)",
+          "oklch(0.82 0.012 80)",
+          "oklch(0.94 0.012 80)"
+        ]
+      },
+      "text-tertiary": {
+        "role": "neutral",
+        "displayName": "Bone Ink 3",
+        "canonical": "oklch(0.68 0.012 80)",
+        "tonalRamp": [
+          "oklch(0.15 0.012 80)",
+          "oklch(0.26 0.012 80)",
+          "oklch(0.37 0.012 80)",
+          "oklch(0.48 0.012 80)",
+          "oklch(0.59 0.012 80)",
+          "oklch(0.7 0.012 80)",
+          "oklch(0.82 0.012 80)",
+          "oklch(0.94 0.012 80)"
+        ]
+      },
+      "text-on-accent": {
+        "role": "neutral",
+        "displayName": "text on accent",
+        "canonical": "oklch(0.2 0.01 70)"
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Bone Signal",
+        "canonical": "oklch(0.92 0.045 92)",
+        "tonalRamp": [
+          "oklch(0.15 0.045 92)",
+          "oklch(0.26 0.045 92)",
+          "oklch(0.37 0.045 92)",
+          "oklch(0.48 0.045 92)",
+          "oklch(0.59 0.045 92)",
+          "oklch(0.7 0.045 92)",
+          "oklch(0.82 0.045 92)",
+          "oklch(0.94 0.045 92)"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "accent hover",
+        "canonical": "oklch(0.97 0.035 92)"
+      },
+      "accent-wash": {
+        "role": "primary",
+        "displayName": "accent wash",
+        "canonical": "oklch(0.31 0.02 92)"
+      },
+      "focus-ring": {
+        "role": "primary",
+        "displayName": "focus ring",
+        "canonical": "oklch(0.92 0.045 92)"
+      },
+      "phase-da": {
+        "role": "secondary",
+        "displayName": "Analysis Azure",
+        "canonical": "oklch(0.76 0.12 240)",
+        "tonalRamp": [
+          "oklch(0.15 0.12 240)",
+          "oklch(0.26 0.12 240)",
+          "oklch(0.37 0.12 240)",
+          "oklch(0.48 0.12 240)",
+          "oklch(0.59 0.12 240)",
+          "oklch(0.7 0.12 240)",
+          "oklch(0.82 0.12 240)",
+          "oklch(0.94 0.12 240)"
+        ]
+      },
+      "phase-da-line": {
+        "role": "secondary",
+        "displayName": "phase da line",
+        "canonical": "oklch(0.6 0.11 240)"
+      },
+      "phase-da-wash": {
+        "role": "secondary",
+        "displayName": "phase da wash",
+        "canonical": "oklch(0.29 0.045 240)"
+      },
+      "phase-cer": {
+        "role": "secondary",
+        "displayName": "Containment Orchid",
+        "canonical": "oklch(0.76 0.13 330)",
+        "tonalRamp": [
+          "oklch(0.15 0.13 330)",
+          "oklch(0.26 0.13 330)",
+          "oklch(0.37 0.13 330)",
+          "oklch(0.48 0.13 330)",
+          "oklch(0.59 0.13 330)",
+          "oklch(0.7 0.13 330)",
+          "oklch(0.82 0.13 330)",
+          "oklch(0.94 0.13 330)"
+        ]
+      },
+      "phase-cer-line": {
+        "role": "secondary",
+        "displayName": "phase cer line",
+        "canonical": "oklch(0.6 0.12 330)"
+      },
+      "phase-cer-wash": {
+        "role": "secondary",
+        "displayName": "phase cer wash",
+        "canonical": "oklch(0.29 0.05 330)"
+      },
+      "phase-pi": {
+        "role": "secondary",
+        "displayName": "Review Verdigris",
+        "canonical": "oklch(0.82 0.085 200)",
+        "tonalRamp": [
+          "oklch(0.15 0.085 200)",
+          "oklch(0.26 0.085 200)",
+          "oklch(0.37 0.085 200)",
+          "oklch(0.48 0.085 200)",
+          "oklch(0.59 0.085 200)",
+          "oklch(0.7 0.085 200)",
+          "oklch(0.82 0.085 200)",
+          "oklch(0.94 0.085 200)"
+        ]
+      },
+      "phase-pi-line": {
+        "role": "secondary",
+        "displayName": "phase pi line",
+        "canonical": "oklch(0.62 0.075 200)"
+      },
+      "phase-pi-wash": {
+        "role": "secondary",
+        "displayName": "phase pi wash",
+        "canonical": "oklch(0.29 0.035 200)"
+      },
+      "status-caught": {
+        "role": "tertiary",
+        "displayName": "Caught Green",
+        "canonical": "oklch(0.8 0.16 150)",
+        "tonalRamp": [
+          "oklch(0.15 0.16 150)",
+          "oklch(0.26 0.16 150)",
+          "oklch(0.37 0.16 150)",
+          "oklch(0.48 0.16 150)",
+          "oklch(0.59 0.16 150)",
+          "oklch(0.7 0.16 150)",
+          "oklch(0.82 0.16 150)",
+          "oklch(0.94 0.16 150)"
+        ]
+      },
+      "status-caught-line": {
+        "role": "tertiary",
+        "displayName": "status caught line",
+        "canonical": "oklch(0.68 0.15 150)"
+      },
+      "status-caught-wash": {
+        "role": "tertiary",
+        "displayName": "status caught wash",
+        "canonical": "oklch(0.29 0.05 150)"
+      },
+      "status-missed": {
+        "role": "tertiary",
+        "displayName": "Missed Red",
+        "canonical": "oklch(0.72 0.17 25)",
+        "tonalRamp": [
+          "oklch(0.15 0.17 25)",
+          "oklch(0.26 0.17 25)",
+          "oklch(0.37 0.17 25)",
+          "oklch(0.48 0.17 25)",
+          "oklch(0.59 0.17 25)",
+          "oklch(0.7 0.17 25)",
+          "oklch(0.82 0.17 25)",
+          "oklch(0.94 0.17 25)"
+        ]
+      },
+      "status-missed-line": {
+        "role": "tertiary",
+        "displayName": "status missed line",
+        "canonical": "oklch(0.64 0.18 25)"
+      },
+      "status-missed-wash": {
+        "role": "tertiary",
+        "displayName": "status missed wash",
+        "canonical": "oklch(0.29 0.06 25)"
+      },
+      "status-too-late": {
+        "role": "tertiary",
+        "displayName": "Too-Late Amber",
+        "canonical": "oklch(0.84 0.14 78)",
+        "tonalRamp": [
+          "oklch(0.15 0.14 78)",
+          "oklch(0.26 0.14 78)",
+          "oklch(0.37 0.14 78)",
+          "oklch(0.48 0.14 78)",
+          "oklch(0.59 0.14 78)",
+          "oklch(0.7 0.14 78)",
+          "oklch(0.82 0.14 78)",
+          "oklch(0.94 0.14 78)"
+        ]
+      },
+      "status-too-late-line": {
+        "role": "tertiary",
+        "displayName": "status too late line",
+        "canonical": "oklch(0.72 0.14 78)"
+      },
+      "status-too-late-wash": {
+        "role": "tertiary",
+        "displayName": "status too late wash",
+        "canonical": "oklch(0.29 0.05 78)"
+      },
+      "status-neutral": {
+        "role": "tertiary",
+        "displayName": "Neutral Grey",
+        "canonical": "oklch(0.76 0.012 250)",
+        "tonalRamp": [
+          "oklch(0.15 0.012 250)",
+          "oklch(0.26 0.012 250)",
+          "oklch(0.37 0.012 250)",
+          "oklch(0.48 0.012 250)",
+          "oklch(0.59 0.012 250)",
+          "oklch(0.7 0.012 250)",
+          "oklch(0.82 0.012 250)",
+          "oklch(0.94 0.012 250)"
+        ]
+      },
+      "status-neutral-line": {
+        "role": "tertiary",
+        "displayName": "status neutral line",
+        "canonical": "oklch(0.56 0.012 250)"
+      },
+      "status-neutral-wash": {
+        "role": "tertiary",
+        "displayName": "status neutral wash",
+        "canonical": "oklch(0.28 0.008 250)"
+      },
+      "status-not-reached": {
+        "role": "tertiary",
+        "displayName": "Not-Reached Dim",
+        "canonical": "oklch(0.68 0.012 80)",
+        "tonalRamp": [
+          "oklch(0.15 0.012 80)",
+          "oklch(0.26 0.012 80)",
+          "oklch(0.37 0.012 80)",
+          "oklch(0.48 0.012 80)",
+          "oklch(0.59 0.012 80)",
+          "oklch(0.7 0.012 80)",
+          "oklch(0.82 0.012 80)",
+          "oklch(0.94 0.012 80)"
+        ]
+      },
+      "status-not-reached-line": {
+        "role": "tertiary",
+        "displayName": "status not reached line",
+        "canonical": "oklch(0.52 0.01 70)"
+      },
+      "edge-idle": {
+        "role": "neutral",
+        "displayName": "edge idle",
+        "canonical": "oklch(0.55 0.01 70)"
+      }
+    },
+    "typographyMeta": {
+      "outcome": {
+        "displayName": "Outcome",
+        "purpose": "BREACH / STOPPED only."
+      },
+      "band-label": {
+        "displayName": "Band label",
+        "purpose": "Phase bands, status footers, section headers."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Times, technique IDs, codes, scores, URLs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 12px 32px -8px oklch(0 0 0 / 0.6), 0 2px 6px -2px oklch(0 0 0 / 0.45)",
+        "purpose": "Popovers, menus, dialogs, toasts."
+      },
+      {
+        "name": "drag",
+        "value": "0 10px 22px -8px oklch(0 0 0 / 0.65)",
+        "purpose": "A node while dragged."
+      }
+    ],
+    "motion": [
+      {
+        "name": "dur-instant",
+        "value": "90ms",
+        "purpose": "press, toggle"
+      },
+      {
+        "name": "dur-fast",
+        "value": "140ms",
+        "purpose": "hover, focus"
+      },
+      {
+        "name": "dur-base",
+        "value": "200ms",
+        "purpose": "status change, content swap"
+      },
+      {
+        "name": "dur-slow",
+        "value": "280ms",
+        "purpose": "timeline collapse, inspector open"
+      },
+      {
+        "name": "dur-resolve",
+        "value": "600ms",
+        "purpose": "node status resolve (line, then wash)"
+      },
+      {
+        "name": "dur-token",
+        "value": "700ms",
+        "purpose": "replay token travel per edge at 1x"
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "default for state changes"
+      },
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "panel movement"
+      },
+      {
+        "name": "ease-token",
+        "value": "cubic-bezier(0.45, 0, 0.25, 1)",
+        "purpose": "replay token travel"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "laptop",
+        "value": "1440px"
+      },
+      {
+        "name": "min-supported",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Replay. One per region.",
+      "html": "<button class=\"ds-btn-primary\">Replay</button>",
+      "css": ".ds-btn-primary{background:var(--pf-accent);color:var(--pf-text-on-accent);height:28px;padding:0 10px;border:0;border-radius:var(--pf-radius-control);font:620 13px/18px var(--pf-font-sans);transition:background var(--pf-dur-fast) var(--pf-ease-out)}.ds-btn-primary:hover{background:var(--pf-accent-hover)}.ds-btn-primary:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:2px}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Save, Load, Export SOP.",
+      "html": "<button class=\"ds-btn-outline\">Export SOP</button>",
+      "css": ".ds-btn-outline{background:transparent;color:var(--pf-text-primary);height:28px;padding:0 10px;border:1px solid var(--pf-border-strong);border-radius:var(--pf-radius-control);font:520 13px/18px var(--pf-font-sans)}.ds-btn-outline:hover{background:var(--pf-surface-hover)}.ds-btn-outline:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Inspector field.",
+      "html": "<input class=\"ds-input\" value=\"Human verdict\">",
+      "css": ".ds-input{background:var(--pf-surface-raised);color:var(--pf-text-primary);height:28px;padding:0 8px;border:1px solid var(--pf-border-strong);border-radius:var(--pf-radius-control);font:420 13px/18px var(--pf-font-sans);caret-color:var(--pf-accent)}.ds-input:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:2px}"
+    },
+    {
+      "name": "Technique Cell",
+      "kind": "chip",
+      "refersTo": "technique-cell",
+      "description": "ATT&CK technique ID inside a node.",
+      "html": "<span class=\"ds-cell\">T1566.002</span>",
+      "css": ".ds-cell{background:var(--pf-surface-overlay);color:var(--pf-text-secondary);padding:0 4px;border-radius:var(--pf-radius-cell);font:420 11px/14px var(--pf-font-mono);font-variant-numeric:tabular-nums slashed-zero}"
+    },
+    {
+      "name": "Playbook Node",
+      "kind": "custom",
+      "refersTo": "node",
+      "description": "Phase band on top, status footer at the bottom.",
+      "html": "<div class=\"ds-node\"><div class=\"ds-band\"><span>Detection &amp; Analysis</span><span class=\"ds-code\">DA-03</span></div><div class=\"ds-body\">Human verdict</div><div class=\"ds-foot\"><span>MISSED</span><span class=\"ds-code\">T+65</span></div></div>",
+      "css": ".ds-node{width:216px;background:var(--pf-surface-raised);border:1px solid var(--pf-status-missed-line);border-radius:var(--pf-radius-node);overflow:hidden;color:var(--pf-text-primary);font-family:var(--pf-font-sans)}.ds-band{display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 8px;background:var(--pf-phase-da-wash);color:var(--pf-phase-da);border-bottom:1px solid var(--pf-phase-da-line);font:620 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em;text-transform:uppercase}.ds-body{padding:6px 8px 8px;font:620 14px/20px var(--pf-font-sans)}.ds-foot{display:flex;justify-content:space-between;align-items:center;height:24px;padding:0 8px;background:var(--pf-status-missed-wash);color:var(--pf-status-missed);border-top:1px solid var(--pf-status-missed-line);font:720 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em}.ds-code{font-family:var(--pf-font-mono);font-weight:420;letter-spacing:0;text-transform:none;color:var(--pf-text-tertiary)}"
+    },
+    {
+      "name": "Attack-chain cell",
+      "kind": "custom",
+      "description": "One ATT&CK step in the race strip (signature move).",
+      "html": "<div class=\"ds-step\"><span class=\"ds-id\">T1078 · T+120</span><span>Login blocked</span></div>",
+      "css": ".ds-step{display:flex;flex-direction:column;gap:2px;width:128px;padding:8px;background:var(--pf-status-caught-wash);box-shadow:inset 0 -2px 0 var(--pf-status-caught-line);color:var(--pf-text-primary);font:620 12px/16px var(--pf-font-sans)}.ds-id{color:var(--pf-status-caught);font:420 11px/14px var(--pf-font-mono)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Matrix Sheet",
+    "overview": "PhishFlow borrows its look from the MITRE ATT&CK matrix that blue-team people read every week: dense square-cut cells, column headers that say where you are, technique IDs set as data, and colour that means coverage. The playbook canvas is the working surface, and every node is a matrix cell. The NIST phase is its column header, the band across the top. The replay result is its coverage mark, the footer and outline along the bottom. Phase on top, verdict at the bottom: the reader always knows which colour answers which question.\n\nThe ground is a warm carbon (hue 70), not slate. Ink is bone, not white. Against that neutral warmth, the only saturated marks are results: green caught, red missed, amber too late. The three phases take the cool half of the wheel (azure, orchid, verdigris), so a phase colour can never be mistaken for a verdict. The single accent is bone signal (`accent`). It marks the primary action, the selection, the focus ring and the moving replay token, and nothing else.\n\nDensity is an analyst's density, built for a 1440×900 screen-share: 13px body, 11px floor, tabular mono for every time and ID, 4px rhythm, flat tonal layers. Motion only reports state: a node resolves, the token travels an edge, a panel collapses. No load choreography, no glow, no gradients.",
+    "keyCharacteristics": [
+      "Warm carbon ground with bone ink, layered by tone instead of shadow.",
+      "Nodes read like ATT&CK matrix cells: a phase band on top, a status footer at the bottom, technique IDs as square mono cells.",
+      "Every result state is a triplet (ink, line, wash) plus a lucide icon plus a word. Colour is never the only signal.",
+      "One signature move: the **attack-chain strip**, where the case's ATT&CK steps sit as a row of cells that fill with their outcome as the race runs.",
+      "Archivo, using its width axis (condensed for headers, normal for reading, wide for the outcome word), with Red Hat Mono for data."
+    ],
+    "rules": [
+      {
+        "name": "The Warm-Means-Outcome Rule",
+        "body": "Red, amber and green appear only as replay results (node footer and outline, attack strip, timeline, outcome banner). Never use them for decoration, phase, branding or generic warnings. The AI status pill uses `status-neutral` when degraded, not amber.",
+        "section": "colors"
+      },
+      {
+        "name": "The Triplet Rule",
+        "body": "Every phase and every status is drawn from exactly three values: ink (text, icon), line (rules, outlines, edges), wash (fills). Don't mix in opacity variants or ad-hoc tints.",
+        "section": "colors"
+      },
+      {
+        "name": "The Bone-Is-Attention Rule",
+        "body": "The accent marks the one thing to look at: the primary action, the selection, focus or the moving token. Two bone elements fighting in one region means one of them is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The 11px Floor Rule",
+        "body": "Nothing renders below 11px at 100% zoom. Screen-share compression erases anything smaller. The canvas never fits-to-view below 0.85 zoom in a demo state.",
+        "section": "typography"
+      },
+      {
+        "name": "The Data-Wears-Mono Rule",
+        "body": "If it's a time, an ID, a code, a score or a URL, it's mono. If it's a word a person would say, it's Archivo.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Glow Rule",
+        "body": "No zero-offset coloured halos, no neon edges, no gradients. A missed node is red because of its outline, footer and icon, not because it glows.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** read every colour from a `--pf-*` token, or from its Tailwind alias (`bg-raised`, `text-phase-da`, `border-caught-line`).",
+      "**Do** pair every status colour with its lucide icon and its word: CAUGHT, NEUTRAL, MISSED, TOO LATE, NOT REACHED.",
+      "**Do** put the phase on top of a node and the result on the bottom.",
+      "**Do** set times as `T+072` in Red Hat Mono with tabular figures.",
+      "**Do** keep text at 11px or larger, and keep demo states at canvas zoom 0.85 or higher.",
+      "**Do** use `prefers-reduced-motion`: the duration tokens drop to 0ms and the token steps node to node."
+    ],
+    "donts": [
+      "**Don't** use purple gradients, glassmorphism, neon glows, or \"Inter on slate\" defaults (spec §2 anti-goal).",
+      "**Don't** use red, amber or green for anything except replay results.",
+      "**Don't** dim a node with opacity. Use the not-reached form (dashed line, no wash, tertiary ink).",
+      "**Don't** use mono for labels, headings or buttons.",
+      "**Don't** add cards inside panels, coloured side-stripes on list items, kickers above headings, or decorative section numbers.",
+      "**Don't** load fonts or icons from a CDN. Everything is self-hosted and must render offline."
+    ]
+  }
+}

@@ -1,0 +1,168 @@
+/*
+ * PhishFlow design tokens. Source of truth: DESIGN.md (locked after owner review).
+ * Tokens only. Components map these through src/index.css (shadcn + Tailwind @theme + React Flow).
+ *
+ * World: the ATT&CK matrix sheet. Warm carbon ground, bone ink, phases as column colours,
+ * results as the only warm/saturated marks. Every status is a triplet: ink, line, wash.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- Surfaces (warm carbon, hue 70) ---------- */
+  --pf-surface-canvas: oklch(0.17 0.006 70);   /* React Flow ground, deepest layer */
+  --pf-surface-shell: oklch(0.205 0.007 70);   /* top bar, palette, inspector, timeline */
+  --pf-surface-raised: oklch(0.235 0.008 70);  /* nodes, inputs, cells */
+  --pf-surface-overlay: oklch(0.265 0.009 70); /* popovers, menus, tooltips, dialogs */
+  --pf-surface-hover: oklch(0.29 0.009 70);    /* hover fill on rows, buttons, cells */
+  --pf-surface-sunken: oklch(0.145 0.005 70);  /* inset wells: code, JSON, evidence quotes */
+
+  /* ---------- Lines ---------- */
+  --pf-border-subtle: oklch(0.32 0.008 70);    /* dividers between regions, cell gutters */
+  --pf-border-strong: oklch(0.52 0.01 70);     /* node and control outlines (>= 3:1 on canvas) */
+  --pf-grid-dot: oklch(0.33 0.008 70);         /* canvas dot grid, = snap grid */
+
+  /* ---------- Text (bone ink) ---------- */
+  --pf-text-primary: oklch(0.95 0.012 85);
+  --pf-text-secondary: oklch(0.8 0.012 80);
+  --pf-text-tertiary: oklch(0.68 0.012 80);    /* still >= 4.5:1 on every surface */
+  --pf-text-on-accent: oklch(0.2 0.01 70);
+
+  /* ---------- Accent: bone signal (primary action, selection, focus, live token) ---------- */
+  --pf-accent: oklch(0.92 0.045 92);
+  --pf-accent-hover: oklch(0.97 0.035 92);
+  --pf-accent-wash: oklch(0.31 0.02 92);
+  --pf-focus-ring: oklch(0.92 0.045 92);
+
+  /* ---------- NIST SP 800-61 phases (cool half of the wheel only) ---------- */
+  /* ink = label/icon colour, line = header rule, wash = header band fill */
+  --pf-phase-da: oklch(0.76 0.12 240);         /* Detection & Analysis: azure */
+  --pf-phase-da-line: oklch(0.6 0.11 240);
+  --pf-phase-da-wash: oklch(0.29 0.045 240);
+  --pf-phase-cer: oklch(0.76 0.13 330);        /* Containment, Eradication & Recovery: orchid */
+  --pf-phase-cer-line: oklch(0.6 0.12 330);
+  --pf-phase-cer-wash: oklch(0.29 0.05 330);
+  --pf-phase-pi: oklch(0.82 0.085 200);         /* Post-Incident Activity: verdigris */
+  --pf-phase-pi-line: oklch(0.62 0.075 200);
+  --pf-phase-pi-wash: oklch(0.29 0.035 200);
+
+  /* ---------- Result states (NodeStatus). Never colour alone: each has an icon. ---------- */
+  --pf-status-caught: oklch(0.8 0.16 150);       /* ShieldCheck */
+  --pf-status-caught-line: oklch(0.68 0.15 150);
+  --pf-status-caught-wash: oklch(0.29 0.05 150);
+  --pf-status-missed: oklch(0.72 0.17 25);       /* ShieldX */
+  --pf-status-missed-line: oklch(0.64 0.18 25);
+  --pf-status-missed-wash: oklch(0.29 0.06 25);
+  --pf-status-too-late: oklch(0.84 0.14 78);     /* ClockAlert */
+  --pf-status-too-late-line: oklch(0.72 0.14 78);
+  --pf-status-too-late-wash: oklch(0.29 0.05 78);
+  --pf-status-neutral: oklch(0.76 0.012 250);    /* CircleMinus */
+  --pf-status-neutral-line: oklch(0.56 0.012 250);
+  --pf-status-neutral-wash: oklch(0.28 0.008 250);
+  --pf-status-not-reached: oklch(0.68 0.012 80); /* CircleDashed; line is dashed, no wash */
+  --pf-status-not-reached-line: oklch(0.52 0.01 70);
+  --pf-status-not-reached-wash: transparent;
+
+  /* ---------- Replay outcome ---------- */
+  --pf-outcome-breach: var(--pf-status-missed);
+  --pf-outcome-breach-wash: var(--pf-status-missed-wash);
+  --pf-outcome-stopped: var(--pf-status-caught);
+  --pf-outcome-stopped-wash: var(--pf-status-caught-wash);
+
+  /* ---------- Edges ---------- */
+  /* Every edge ends in an arrowhead drawn in the edge's own line colour. */
+  --pf-edge-idle: oklch(0.55 0.01 70);         /* not yet travelled; >= 3:1 on canvas */
+  --pf-edge-traversed: var(--pf-text-tertiary); /* travelled earlier: quieter than active */
+  --pf-edge-active: var(--pf-accent);          /* the token's current edge */
+  --pf-edge-not-reached: var(--pf-status-not-reached-line); /* branch not taken: dashed */
+  --pf-edge-width: 1.5px;
+  --pf-edge-width-active: 2px;
+  --pf-edge-dash-not-reached: 4 4;
+  --pf-edge-corner: 8px;                        /* smoothstep border radius */
+  --pf-edge-arrow: 8px;                         /* arrowhead length and width */
+
+  /* ---------- Replay state (not a result: the node the token is in) ---------- */
+  --pf-running: var(--pf-accent);
+  --pf-running-wash: var(--pf-accent-wash);
+
+  /* ---------- Type ---------- */
+  --pf-font-sans: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
+  --pf-font-mono: 'Red Hat Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --pf-stretch-normal: 100%;
+  --pf-stretch-condensed: 84%;                  /* column headers, phase bands, dense labels */
+  --pf-stretch-wide: 112%;                      /* outcome banner word only */
+
+  --pf-text-2xs: 11px;  --pf-leading-2xs: 14px;  /* technique IDs, band labels (floor: never smaller) */
+  --pf-text-xs: 12px;   --pf-leading-xs: 16px;   /* meta, timeline rows, footers */
+  --pf-text-sm: 13px;   --pf-leading-sm: 18px;   /* body UI default */
+  --pf-text-md: 14px;   --pf-leading-md: 20px;   /* node titles, field values */
+  --pf-text-lg: 16px;   --pf-leading-lg: 22px;   /* panel titles, playbook name */
+  --pf-text-xl: 20px;   --pf-leading-xl: 26px;   /* outcome reason */
+  --pf-text-2xl: 28px;  --pf-leading-2xl: 32px;  /* BREACH / STOPPED */
+
+  --pf-weight-regular: 420;
+  --pf-weight-medium: 520;
+  --pf-weight-semibold: 620;
+  --pf-weight-bold: 720;
+  --pf-tracking-label: 0.04em;                  /* uppercase condensed labels only */
+
+  /* ---------- Spacing (4px base) ---------- */
+  --pf-space-0-5: 2px;
+  --pf-space-1: 4px;
+  --pf-space-1-5: 6px;
+  --pf-space-2: 8px;
+  --pf-space-3: 12px;
+  --pf-space-4: 16px;
+  --pf-space-5: 20px;
+  --pf-space-6: 24px;
+  --pf-space-8: 32px;
+  --pf-space-10: 40px;
+
+  /* ---------- Layout (1440x900 target) ---------- */
+  --pf-topbar-h: 48px;
+  --pf-strip-h: 56px;               /* attack-chain strip, full width under the top bar */
+  --pf-palette-w: 232px;
+  --pf-palette-w-collapsed: 40px;   /* icon rail; the default during replay */
+  --pf-inspector-w: 320px;
+  --pf-timeline-h: 216px;           /* about 8 rows */
+  --pf-timeline-h-collapsed: 32px;
+  --pf-timeline-row-h: 23px;
+  --pf-snap-grid: 16px;
+  --pf-node-w: 216px;
+  --pf-node-gap-x: 80px;            /* shipped layout: 3 columns */
+  --pf-node-gap-y: 64px;            /* room for wrap edges between rows */
+  --pf-zoom-demo: 1;                /* demo states run at 1.0: 11px stays 11px */
+  --pf-zoom-min: 0.85;              /* fit-to-view never goes below this */
+
+  /* ---------- Radii (square-cut matrix cells) ---------- */
+  --pf-radius-cell: 2px;      /* technique cells, chips, handles' squares */
+  --pf-radius-control: 4px;   /* buttons, inputs, selects */
+  --pf-radius-node: 4px;
+  --pf-radius-panel: 6px;     /* popovers, dialogs */
+
+  /* ---------- Elevation (flat by default; shadow only for things that float) ---------- */
+  --pf-shadow-overlay: 0 12px 32px -8px oklch(0 0 0 / 0.6), 0 2px 6px -2px oklch(0 0 0 / 0.45);
+  --pf-shadow-drag: 0 10px 22px -8px oklch(0 0 0 / 0.65);
+
+  /* ---------- Motion ---------- */
+  --pf-dur-instant: 90ms;     /* press, toggle */
+  --pf-dur-fast: 140ms;       /* hover, focus */
+  --pf-dur-base: 200ms;       /* status change, panel content swap */
+  --pf-dur-slow: 280ms;       /* timeline collapse, inspector open */
+  --pf-dur-token: 700ms;      /* token travel per edge at 1x speed */
+  --pf-dur-resolve: 600ms;    /* node status resolve: wash fades in from the line */
+  --pf-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --pf-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --pf-ease-token: cubic-bezier(0.45, 0, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --pf-dur-instant: 0ms;
+    --pf-dur-fast: 0ms;
+    --pf-dur-base: 0ms;
+    --pf-dur-slow: 0ms;
+    --pf-dur-token: 0ms;    /* token jumps node to node instead of gliding */
+    --pf-dur-resolve: 0ms;
+  }
+}

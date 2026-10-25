@@ -1,13 +1,80 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/red-hat-mono";
+@import "./styles/tokens.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/* Tailwind utilities generated from the PhishFlow tokens (bg-raised, text-phase-da, font-mono, ...). */
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: var(--pf-font-sans);
+    --font-heading: var(--pf-font-sans);
+    --font-mono: var(--pf-font-mono);
+
+    --text-2xs: var(--pf-text-2xs);
+    --text-2xs--line-height: var(--pf-leading-2xs);
+    --text-xs: var(--pf-text-xs);
+    --text-xs--line-height: var(--pf-leading-xs);
+    --text-sm: var(--pf-text-sm);
+    --text-sm--line-height: var(--pf-leading-sm);
+    --text-md: var(--pf-text-md);
+    --text-md--line-height: var(--pf-leading-md);
+    --text-lg: var(--pf-text-lg);
+    --text-lg--line-height: var(--pf-leading-lg);
+    --text-xl: var(--pf-text-xl);
+    --text-xl--line-height: var(--pf-leading-xl);
+    --text-2xl: var(--pf-text-2xl);
+    --text-2xl--line-height: var(--pf-leading-2xl);
+
+    --color-canvas: var(--pf-surface-canvas);
+    --color-shell: var(--pf-surface-shell);
+    --color-raised: var(--pf-surface-raised);
+    --color-overlay: var(--pf-surface-overlay);
+    --color-hover: var(--pf-surface-hover);
+    --color-sunken: var(--pf-surface-sunken);
+    --color-line: var(--pf-border-subtle);
+    --color-line-strong: var(--pf-border-strong);
+    --color-ink: var(--pf-text-primary);
+    --color-ink-2: var(--pf-text-secondary);
+    --color-ink-3: var(--pf-text-tertiary);
+    --color-signal: var(--pf-accent);
+
+    --color-phase-da: var(--pf-phase-da);
+    --color-phase-da-line: var(--pf-phase-da-line);
+    --color-phase-da-wash: var(--pf-phase-da-wash);
+    --color-phase-cer: var(--pf-phase-cer);
+    --color-phase-cer-line: var(--pf-phase-cer-line);
+    --color-phase-cer-wash: var(--pf-phase-cer-wash);
+    --color-phase-pi: var(--pf-phase-pi);
+    --color-phase-pi-line: var(--pf-phase-pi-line);
+    --color-phase-pi-wash: var(--pf-phase-pi-wash);
+
+    --color-caught: var(--pf-status-caught);
+    --color-caught-line: var(--pf-status-caught-line);
+    --color-caught-wash: var(--pf-status-caught-wash);
+    --color-missed: var(--pf-status-missed);
+    --color-missed-line: var(--pf-status-missed-line);
+    --color-missed-wash: var(--pf-status-missed-wash);
+    --color-too-late: var(--pf-status-too-late);
+    --color-too-late-line: var(--pf-status-too-late-line);
+    --color-too-late-wash: var(--pf-status-too-late-wash);
+    --color-neutral: var(--pf-status-neutral);
+    --color-neutral-line: var(--pf-status-neutral-line);
+    --color-neutral-wash: var(--pf-status-neutral-wash);
+    --color-not-reached: var(--pf-status-not-reached);
+    --color-not-reached-line: var(--pf-status-not-reached-line);
+    --color-running: var(--pf-running);
+    --color-running-wash: var(--pf-running-wash);
+    --color-edge-idle: var(--pf-edge-idle);
+    --color-edge-traversed: var(--pf-edge-traversed);
+    --color-edge-not-reached: var(--pf-edge-not-reached);
+
+    --ease-out: var(--pf-ease-out);
+    --ease-standard: var(--pf-ease-standard);
+
+    /* shadcn bridge */
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,92 +106,133 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-sm: var(--pf-radius-cell);
+    --radius-md: var(--pf-radius-control);
+    --radius-lg: var(--pf-radius-control);
+    --radius-xl: var(--pf-radius-panel);
+    --radius-2xl: var(--pf-radius-panel);
+    --radius-3xl: var(--pf-radius-panel);
+    --radius-4xl: var(--pf-radius-panel);
 }
 
-:root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
-
+/* shadcn semantic variables, dark only (v1 ships no light theme). */
+:root,
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --radius: var(--pf-radius-control);
+    --background: var(--pf-surface-shell);
+    --foreground: var(--pf-text-primary);
+    --card: var(--pf-surface-raised);
+    --card-foreground: var(--pf-text-primary);
+    --popover: var(--pf-surface-overlay);
+    --popover-foreground: var(--pf-text-primary);
+    --primary: var(--pf-accent);
+    --primary-foreground: var(--pf-text-on-accent);
+    --secondary: var(--pf-surface-raised);
+    --secondary-foreground: var(--pf-text-primary);
+    --muted: var(--pf-surface-raised);
+    --muted-foreground: var(--pf-text-tertiary);
+    --accent: var(--pf-surface-hover);
+    --accent-foreground: var(--pf-text-primary);
+    --destructive: var(--pf-status-missed);
+    --border: var(--pf-border-subtle);
+    --input: var(--pf-border-strong);
+    --ring: var(--pf-focus-ring);
+    --chart-1: var(--pf-phase-da);
+    --chart-2: var(--pf-phase-cer);
+    --chart-3: var(--pf-phase-pi);
+    --chart-4: var(--pf-status-caught);
+    --chart-5: var(--pf-status-missed);
+    --sidebar: var(--pf-surface-shell);
+    --sidebar-foreground: var(--pf-text-primary);
+    --sidebar-primary: var(--pf-accent);
+    --sidebar-primary-foreground: var(--pf-text-on-accent);
+    --sidebar-accent: var(--pf-surface-hover);
+    --sidebar-accent-foreground: var(--pf-text-primary);
+    --sidebar-border: var(--pf-border-subtle);
+    --sidebar-ring: var(--pf-focus-ring);
+}
+
+/* React Flow v12: set the non-default variables so they win over both light and .dark defaults. */
+.react-flow {
+    --xy-background-color: var(--pf-surface-canvas);
+    --xy-background-pattern-color: var(--pf-grid-dot);
+    --xy-node-color: var(--pf-text-primary);
+    --xy-node-background-color: var(--pf-surface-raised);
+    --xy-node-border: 1px solid var(--pf-border-strong);
+    --xy-node-border-radius: var(--pf-radius-node);
+    --xy-node-boxshadow-hover: none;
+    --xy-node-boxshadow-selected: 0 0 0 2px var(--pf-surface-canvas), 0 0 0 4px var(--pf-accent);
+    --xy-edge-stroke: var(--pf-edge-idle);
+    --xy-edge-stroke-width: var(--pf-edge-width);
+    --xy-edge-stroke-selected: var(--pf-accent);
+    --xy-edge-label-color: var(--pf-text-secondary);
+    --xy-edge-label-background-color: var(--pf-surface-canvas);
+    --xy-connectionline-stroke: var(--pf-accent);
+    --xy-connectionline-stroke-width: var(--pf-edge-width-active);
+    --xy-handle-background-color: var(--pf-surface-canvas);
+    --xy-handle-border-color: var(--pf-border-strong);
+    --xy-selection-background-color: oklch(0.92 0.045 92 / 0.06);
+    --xy-selection-border: 1px dashed var(--pf-accent);
+    --xy-minimap-background-color: var(--pf-surface-shell);
+    --xy-minimap-mask-background-color: oklch(0.145 0.005 70 / 0.72);
+    --xy-minimap-mask-stroke-color: var(--pf-border-strong);
+    --xy-minimap-mask-stroke-width: 1;
+    --xy-minimap-node-background-color: var(--pf-surface-hover);
+    --xy-minimap-node-stroke-color: var(--pf-border-strong);
+    --xy-minimap-node-stroke-width: 1;
+    --xy-controls-button-background-color: var(--pf-surface-shell);
+    --xy-controls-button-background-color-hover: var(--pf-surface-hover);
+    --xy-controls-button-color: var(--pf-text-secondary);
+    --xy-controls-button-color-hover: var(--pf-text-primary);
+    --xy-controls-button-border-color: var(--pf-border-subtle);
+    --xy-controls-box-shadow: 0 0 0 1px var(--pf-border-subtle);
+    --xy-attribution-background-color: transparent;
+    --xy-resize-background-color: var(--pf-accent);
+}
+
+/* Handles are square matrix cells, not dots. */
+.react-flow__handle {
+    width: 8px;
+    height: 8px;
+    border-width: 1.5px;
+    border-radius: var(--pf-radius-cell);
+}
+.react-flow__controls-button {
+    border-bottom-color: var(--pf-border-subtle);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+  }
+  html {
+    font-family: var(--pf-font-sans);
+    font-size: 100%;
+    background: var(--pf-surface-shell);
+    -webkit-font-smoothing: antialiased;
+    font-synthesis: none;
+  }
   body {
     @apply bg-background text-foreground;
-    }
-  html {
-    @apply font-sans;
-    }
+    font-size: var(--pf-text-sm);
+    line-height: var(--pf-leading-sm);
+    font-weight: var(--pf-weight-regular);
+    caret-color: var(--pf-accent);
+  }
+  ::selection {
+    background: oklch(0.92 0.045 92 / 0.28);
+    color: var(--pf-text-primary);
+  }
+  :focus-visible {
+    outline: 2px solid var(--pf-focus-ring);
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--pf-border-strong) transparent;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--pf-font-mono);
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
 }
