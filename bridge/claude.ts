@@ -70,15 +70,15 @@ export function parseClaudeOutput(stdout: string): ClaudeResult {
   return { ok: true, triage: { ...v.value, provider: 'claude-code', model: pickModel(o.modelUsage) } };
 }
 
-function taskkill(pid: number): Promise<void> {
+/** Resolves true when taskkill ran and exited 0. */
+function taskkill(pid: number): Promise<boolean> {
   return new Promise((resolve) => {
     try {
       const k = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { shell: false, windowsHide: true });
-      const t = setTimeout(resolve, 5000);
-      const fin = () => { clearTimeout(t); resolve(); };
-      k.on('error', fin);
-      k.on('close', fin);
-    } catch { resolve(); }
+      const t = setTimeout(() => resolve(false), 5000);
+      k.on('error', () => { clearTimeout(t); resolve(false); });
+      k.on('close', (code) => { clearTimeout(t); resolve(code === 0); });
+    } catch { resolve(false); }
   });
 }
 
@@ -96,7 +96,6 @@ export async function runClaude(
     return await new Promise<ClaudeResult>((resolve) => {
       let settled = false;
       let terminating = false;
-      let closed = false;
       let timer: NodeJS.Timeout | undefined;
       const done = (r: ClaudeResult) => {
         if (settled) return;
@@ -110,16 +109,17 @@ export async function runClaude(
       } catch {
         return done({ ok: false, error: 'could not start claude' });
       }
-      const closedP = new Promise<void>((r) => child.once('close', () => { closed = true; r(); }));
+      const closedP = new Promise<void>((r) => child.once("close", () => r()));
       const terminate = async (result: ClaudeResult) => {
         if (settled || terminating) return;
         terminating = true;
         clearTimeout(timer);
-        try { child.kill(); } catch { /* already gone */ }
+        // win32: kill the whole tree first (killing only the parent would orphan grandchildren holding cwd)
+        const treeKilled = process.platform === 'win32' && child.pid ? await taskkill(child.pid) : false;
+        if (!treeKilled) { try { child.kill(); } catch { /* already gone */ } }
         let grace: NodeJS.Timeout | undefined;
         await Promise.race([closedP, new Promise<void>((r) => { grace = setTimeout(r, KILL_GRACE_MS); })]);
         clearTimeout(grace);
-        if (!closed && process.platform === 'win32' && child.pid) await taskkill(child.pid);
         done(result);
       };
       timer = setTimeout(() => { void terminate({ ok: false, error: TIMEOUT_ERROR }); }, timeoutMs);
@@ -138,8 +138,8 @@ export async function runClaude(
       child.on('close', (code) => {
         if (terminating) return;
         if (code !== 0 && !out.trim()) {
-          const why = err.trim().replace(/s+/g, ' ').slice(-200);
-          return done({ ok: false, error: `claude exited ${code}${why ? ': ' + why : ''}` });
+          const why = err.trim().replace(/\s+/g, ' ').slice(-200);
+          return done({ ok: false, error: code === null ? 'claude was terminated' : `claude exited ${code}${why ? ': ' + why : ''}` });
         }
         done(parseClaudeOutput(out));
       });

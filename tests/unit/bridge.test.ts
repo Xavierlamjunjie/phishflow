@@ -164,6 +164,20 @@ describe('runClaude (fake child, never the real claude)', () => {
     expect(dead(h.child)).toBe(true);
     expect(existsSync(calls[0].cwd)).toBe(false);
   });
+  it('stderr text keeps its letter s', async () => {
+    process.env.FAKE_CLAUDE_STDERR = 'Session expired, please sign in again';
+    try {
+      const r = await runClaude(EMAIL, { timeoutMs: 10000, spawnFn: fake('exit1') });
+      expect(r).toEqual({ ok: false, error: 'claude exited 1: Session expired, please sign in again' });
+    } finally { delete process.env.FAKE_CLAUDE_STDERR; }
+  });
+  it('child killed by a signal reports claude was terminated', async () => {
+    const h: Holder = {};
+    const p = runClaude(EMAIL, { timeoutMs: 20000, spawnFn: fake('hang', [], h) });
+    await new Promise((res) => setTimeout(res, 300));
+    h.child!.kill('SIGTERM');
+    expect(await p).toEqual({ ok: false, error: 'claude was terminated' });
+  });
   it('non-zero exit includes the stderr tail', async () => {
     const r = await runClaude(EMAIL, { timeoutMs: 10000, spawnFn: fake('exit1') });
     expect(r.ok).toBe(false);

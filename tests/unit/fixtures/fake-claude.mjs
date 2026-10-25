@@ -18,7 +18,7 @@ if (mode === 'hang') {
 } else {
   process.stdin.on('end', () => {
     if (mode === 'bad') { process.stdout.write('not json'); process.exit(0); }
-    if (mode === 'exit1') { process.stderr.write('Not logged in\n'); process.exit(1); }
+    if (mode === 'exit1') { process.stderr.write((process.env.FAKE_CLAUDE_STDERR || 'Not logged in') + '\n'); process.exit(1); }
     if (mode === 'iserror') { process.stdout.write(result({ is_error: true, subtype: 'error_max_turns', result: 'r'.repeat(500) })); process.exit(0); }
     process.stdout.write(result());
     process.exit(0);
