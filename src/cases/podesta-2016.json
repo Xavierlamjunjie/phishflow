@@ -8,8 +8,8 @@
     { "title": "Motherboard/Vice: How hackers broke into the campaign chairman's and a former secretary of state's Gmail accounts", "url": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" },
     { "title": "Motherboard/Vice: The campaign IT helpdesk was confident the phishing email wasn't a phishing email", "url": "https://www.vice.com/en/article/hillarys-it-guy-was-confident-phishing-email-wasnt-a-phishing-email/" },
     { "title": "CBS News: The phishing email that hacked the account of the campaign chairman", "url": "https://www.cbsnews.com/news/the-phishing-email-that-hacked-the-account-of-john-podesta" },
-    { "title": "Bitdefender: This is the email that hacked the campaign chairman", "url": "https://www.bitdefender.com/blog/hotforsecurity/this-is-the-email-that-hacked-hillary-clintons-campaign-chief" },
-    { "title": "The Guardian: Investigation finds a typo led to the hack", "url": "https://www.theguardian.com/us-news/2016/dec/14/dnc-hillary-clinton-emails-hacked-russia-aide-typo-investigation-finds" }
+    { "title": "P3ISYS: The Podesta emails, anatomy of an attack (security research)", "url": "https://www.p3isys.com/p3isys-tech-blog/153-podestahack" },
+    { "title": "The Stranger: The typo that killed America (reports the December 2016 NYT account)", "url": "https://www.thestranger.com/uncategorized/the-typo-that-killed-america-24744794/" }
   ],
   "groundTruth": "malicious",
   "email": {
@@ -27,7 +27,7 @@
         "expandedHref": {
           "value": "http://myaccount.google.com-securitysettingpage.tk/security/signinoptions/password",
           "provenance": "sourced",
-          "source": "https://www.bitdefender.com/blog/hotforsecurity/this-is-the-email-that-hacked-hillary-clintons-campaign-chief"
+          "source": "https://www.p3isys.com/p3isys-tech-blog/153-podestahack"
         }
       }
     ],
@@ -71,6 +71,6 @@
     { "label": "IT helpdesk replies that it is a legitimate email", "fact": { "value": "The reply said \"This is a legitimate email\"", "provenance": "sourced", "source": "https://www.vice.com/en/article/hillarys-it-guy-was-confident-phishing-email-wasnt-a-phishing-email/" } },
     { "label": "IT helpdesk reply also advises changing the password and turning on two-factor authentication", "fact": { "value": "Paraphrased advice; the exact wording is not quoted here", "provenance": "reconstructed" } },
     { "label": "Shortened link clicked", "fact": { "value": "Bitly statistics showed the link was clicked twice in March 2016", "provenance": "sourced", "source": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" } },
-    { "label": "IT staffer later says the reply should have read illegitimate", "fact": { "value": "December 2016 reporting on the typo", "provenance": "sourced", "source": "https://www.theguardian.com/us-news/2016/dec/14/dnc-hillary-clinton-emails-hacked-russia-aide-typo-investigation-finds" } }
+    { "label": "IT staffer later says the reply should have read illegitimate", "fact": { "value": "December 2016 reporting on the typo", "provenance": "sourced", "source": "https://www.thestranger.com/uncategorized/the-typo-that-killed-america-24744794/" } }
   ]
 }
