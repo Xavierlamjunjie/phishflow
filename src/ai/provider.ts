@@ -23,12 +23,12 @@ export async function resolveTriage(c: CaseFile, mode: AiMode, deps: Deps = {}):
       ? { triage: { ...c.cachedAi, provider: 'cached' }, reason: 'Offline mode: using cached result' }
       : { triage: scoreEmail(c.email), reason: 'Offline mode: using heuristic' }
   }
-  const fetchFn = deps.fetchFn ?? globalThis.fetch.bind(globalThis)
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const ctrl = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; ctrl.abort() }, timeoutMs)
   try {
+    const fetchFn = deps.fetchFn ?? globalThis.fetch.bind(globalThis)
     const res = await fetchFn(`${BRIDGE}/triage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -39,12 +39,14 @@ export async function resolveTriage(c: CaseFile, mode: AiMode, deps: Deps = {}):
       let err = 'no detail'
       try {
         const b = (await res.json()) as { error?: unknown }
-        if (typeof b?.error === 'string') err = b.error
+        if (typeof b?.error === 'string') err = b.error.slice(0, 120)
       } catch { /* keep default */ }
       return fallback(c, `Bridge ${res.status} (${err})`)
     }
     let body: unknown
-    try { body = await res.json() } catch { return fallback(c, 'Bridge returned invalid result') }
+    try { body = await res.json() } catch {
+      return timedOut ? fallback(c, `Bridge timeout after ${timeoutMs}ms`) : fallback(c, 'Bridge returned invalid result')
+    }
     const v = validateTriage(body)
     const o = body as Record<string, unknown>
     if (!v.ok || o.provider !== 'claude-code') return fallback(c, 'Bridge returned invalid result')
@@ -61,10 +63,10 @@ export async function resolveTriage(c: CaseFile, mode: AiMode, deps: Deps = {}):
 }
 
 export async function checkBridgeHealth(deps: { fetchFn?: typeof fetch } = {}): Promise<{ up: boolean; detail: string }> {
-  const fetchFn = deps.fetchFn ?? globalThis.fetch.bind(globalThis)
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), HEALTH_TIMEOUT_MS)
   try {
+    const fetchFn = deps.fetchFn ?? globalThis.fetch.bind(globalThis)
     const res = await fetchFn(`${BRIDGE}/health`, { signal: ctrl.signal })
     if (!res.ok) return { up: false, detail: 'Bridge offline' }
     const b = (await res.json()) as { claude?: unknown; version?: unknown }

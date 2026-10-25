@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import podesta from '../../src/cases/podesta-2016.json'
 import { resolveTriage, checkBridgeHealth } from '../../src/ai/provider'
 import { emailToText } from '../../src/domain/emailText'
@@ -67,7 +67,41 @@ describe('resolveTriage', () => {
   })
 })
 
+describe('resolveTriage hardening', () => {
+  afterEach(() => { vi.unstubAllGlobals() });
+  it('timeout while reading the body says timeout', async () => {
+    const f = ((_u: string, init?: RequestInit) => Promise.resolve({
+      ok: true, status: 200,
+      json: () => new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')))),
+    })) as unknown as typeof fetch
+    const r = await resolveTriage(withCache, 'live', { fetchFn: f, timeoutMs: 50 })
+    expect(r.reason).toContain('timeout')
+  })
+  it('missing global fetch falls back instead of throwing', async () => {
+    vi.stubGlobal('fetch', undefined)
+    const r = await resolveTriage(withCache, 'live')
+    expect(r.reason).toContain('unreachable')
+    expect(r.triage.provider).toBe('cached')
+  })
+  it('truncates long bridge error strings to 120 chars', async () => {
+    const r = await resolveTriage(withCache, 'live', { fetchFn: resp(502, { error: 'E'.repeat(500) }) as unknown as typeof fetch })
+    expect(r.reason).toContain('E'.repeat(120))
+    expect(r.reason).not.toContain('E'.repeat(121))
+  })
+  it('429 busy is a fallback', async () => {
+    const r = await resolveTriage(withCache, 'live', { fetchFn: resp(429, { error: 'busy' }) as unknown as typeof fetch })
+    expect(r.triage.provider).toBe('cached')
+    expect(r.reason).toContain('429')
+    expect(r.reason).toContain('busy')
+  })
+})
+
 describe('checkBridgeHealth', () => {
+  it('missing global fetch reports offline', async () => {
+    vi.stubGlobal('fetch', undefined)
+    expect(await checkBridgeHealth()).toEqual({ up: false, detail: 'Bridge offline' })
+    vi.unstubAllGlobals()
+  })
   it('up', async () => {
     const r = await checkBridgeHealth({ fetchFn: resp(200, { ok: true, claude: true, version: '2.0.1' }) as unknown as typeof fetch })
     expect(r).toEqual({ up: true, detail: 'Claude Code 2.0.1 connected' })
