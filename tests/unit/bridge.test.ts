@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -8,7 +9,7 @@ import { dirname, resolve as presolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildClaudeArgs, parseClaudeOutput, runClaude, TRIAGE_SCHEMA_JSON, TRIAGE_SYSTEM_PROMPT, type SpawnFn } from '../../bridge/claude';
 import { validateTriage } from '../../bridge/validate';
-import { createBridgeServer, type Runner } from '../../bridge/server';
+import { createBridgeServer, type BridgeOptions, type Runner } from '../../bridge/server';
 
 const FIXTURE = JSON.stringify({
   type: 'result', subtype: 'success', is_error: false, result: '{"label":"phishing"}',
@@ -184,56 +185,181 @@ describe('validateTriage', () => {
 describe('bridge server', () => {
   let server: Server | undefined;
   afterEach(() => new Promise<void>((res) => (server ? server.close(() => res()) : res())));
-  async function start(runner: Runner) {
-    server = createBridgeServer(runner);
+  async function start(runner: Runner, extra?: BridgeOptions) {
+    server = createBridgeServer(runner, extra);
     await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
   const triage = { label: 'phishing' as const, score: 0.9, reasons: ['r'], attackTags: [], provider: 'claude-code' as const, model: 'm' };
-  const ok: Runner = async () => ({ ok: true, triage });
+  function spy(impl?: Runner) {
+    const calls: Parameters<Runner>[] = [];
+    const runner: Runner = async (...a) => { calls.push(a); return impl ? impl(...a) : { ok: true, triage }; };
+    return { runner, calls };
+  }
   const ORIGIN = { Origin: 'http://localhost:5173', 'Content-Type': 'application/json' };
   const body = (o: unknown) => JSON.stringify(o);
+  const post = (u: string, b: string, headers: Record<string, string> = ORIGIN) => fetch(`${u}/triage`, { method: 'POST', headers, body: b });
+  function rawReq(u: string, o: { method?: string; path: string; headers?: Record<string, string>; chunks?: string[]; end?: boolean }) {
+    const url = new URL(u);
+    return new Promise<{ status: number }>((resolve, reject) => {
+      const req = httpRequest({ host: url.hostname, port: url.port, method: o.method ?? 'GET', path: o.path, headers: o.headers }, (res) => {
+        resolve({ status: res.statusCode! });
+        res.resume();
+      });
+      req.on('error', (e) => { const c = (e as NodeJS.ErrnoException).code; if (c !== 'ECONNRESET' && c !== 'EPIPE') reject(e); });
+      for (const c of o.chunks ?? []) req.write(c);
+      if (o.end !== false) req.end();
+    });
+  }
 
-  it('POST with no origin -> 403', async () => {
-    const u = await start(ok);
-    const r = await fetch(`${u}/triage`, { method: 'POST', body: body({ email: 'x' }) });
-    expect(r.status).toBe(403);
+  it('POST with no origin -> 403, runner not called', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    expect((await post(u, body({ email: 'x' }), {})).status).toBe(403);
+    expect(s.calls).toHaveLength(0);
   });
-  it('bad origin -> 403', async () => {
-    const u = await start(ok);
-    const r = await fetch(`${u}/triage`, { method: 'POST', headers: { Origin: 'http://evil.example' }, body: body({ email: 'x' }) });
-    expect(r.status).toBe(403);
+  it('bad origin and Origin: null -> 403, runner not called', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    expect((await post(u, body({ email: 'x' }), { Origin: 'http://evil.example' })).status).toBe(403);
+    expect((await post(u, body({ email: 'x' }), { Origin: 'null' })).status).toBe(403);
+    expect(s.calls).toHaveLength(0);
   });
-  it('body over 64 KB -> 413', async () => {
-    const u = await start(ok);
-    const r = await fetch(`${u}/triage`, { method: 'POST', headers: ORIGIN, body: body({ email: 'a'.repeat(70000) }) });
+  it('body over 64 KB -> 413, runner not called', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    const r = await rawReq(u, { method: 'POST', path: '/triage', headers: ORIGIN, chunks: [body({ email: 'a'.repeat(70000) })] });
     expect(r.status).toBe(413);
+    expect(s.calls).toHaveLength(0);
   });
-  it('empty email or bad json -> 400', async () => {
-    const u = await start(ok);
-    expect((await fetch(`${u}/triage`, { method: 'POST', headers: ORIGIN, body: body({ email: '' }) })).status).toBe(400);
-    expect((await fetch(`${u}/triage`, { method: 'POST', headers: ORIGIN, body: '{nope' })).status).toBe(400);
+  it('declared Content-Length over the limit -> 413 before reading', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    const r = await rawReq(u, { method: 'POST', path: '/triage', headers: { ...ORIGIN, 'Content-Length': '70000' }, chunks: ['{'], end: false });
+    expect(r.status).toBe(413);
+    expect(s.calls).toHaveLength(0);
+  });
+  it('a body that never ends but exceeds the limit gets 413 promptly', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    const t0 = Date.now();
+    const r = await rawReq(u, { method: 'POST', path: '/triage', headers: { ...ORIGIN, 'Transfer-Encoding': 'chunked' }, chunks: ['a'.repeat(70000)], end: false });
+    expect(r.status).toBe(413);
+    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(s.calls).toHaveLength(0);
+  });
+  it('empty email or bad json -> 400, runner not called', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    expect((await post(u, body({ email: '' }))).status).toBe(400);
+    expect((await post(u, '{nope')).status).toBe(400);
+    expect((await post(u, body({ email: 5 }))).status).toBe(400);
+    expect(s.calls).toHaveLength(0);
   });
   it('valid -> 200 with triage and CORS header', async () => {
-    const u = await start(ok);
-    const r = await fetch(`${u}/triage`, { method: 'POST', headers: ORIGIN, body: body({ email: 'hello' }) });
+    const s = spy();
+    const u = await start(s.runner);
+    const r = await post(u, body({ email: 'hello' }));
     expect(r.status).toBe(200);
     expect(r.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
     expect(await r.json()).toEqual(triage);
+    expect(s.calls[0][0]).toBe('hello');
+    expect(s.calls[0][1].timeoutMs).toBe(40000);
+    expect(s.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+  it('model in the body never reaches the runner (R16)', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    const r = await post(u, body({ email: 'hello', model: '--dangerously-skip-permissions' }));
+    expect(r.status).toBe(200);
+    expect(s.calls).toHaveLength(1);
+    expect(Object.keys(s.calls[0][1])).not.toContain('model');
+    expect(JSON.stringify(s.calls[0][1])).not.toContain('dangerously');
   });
   it('runner timeout -> 504, runner error -> 502', async () => {
     let u = await start(async () => ({ ok: false, error: 'timeout' }));
-    expect((await fetch(`${u}/triage`, { method: 'POST', headers: ORIGIN, body: body({ email: 'x' }) })).status).toBe(504);
+    expect((await post(u, body({ email: 'x' }))).status).toBe(504);
     await new Promise<void>((r) => server!.close(() => r()));
     u = await start(async () => ({ ok: false, error: 'claude failed' }));
-    const r = await fetch(`${u}/triage`, { method: 'POST', headers: ORIGIN, body: body({ email: 'x' }) });
+    const r = await post(u, body({ email: 'x' }));
     expect(r.status).toBe(502);
     expect(typeof (await r.json()).error).toBe('string');
   });
+  it('second concurrent triage -> 429 busy; slot frees afterwards', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const s = spy(async () => { await gate; return { ok: true, triage }; });
+    const u = await start(s.runner);
+    const first = post(u, body({ email: 'one' }));
+    await vi.waitFor(() => expect(s.calls).toHaveLength(1));
+    const second = await post(u, body({ email: 'two' }));
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ error: 'busy' });
+    expect(s.calls).toHaveLength(1);
+    release();
+    expect((await first).status).toBe(200);
+    expect((await post(u, body({ email: 'three' }))).status).toBe(200);
+  });
+  it('client disconnect aborts the runner signal', async () => {
+    let signal: AbortSignal | undefined;
+    const s = spy(async (_e, o) => { signal = o.signal; await new Promise((r) => setTimeout(r, 1500)); return { ok: false, error: 'aborted' }; });
+    const u = await start(s.runner);
+    const ac = new AbortController();
+    const p = fetch(`${u}/triage`, { method: 'POST', headers: ORIGIN, body: body({ email: 'x' }), signal: ac.signal }).catch(() => null);
+    await vi.waitFor(() => expect(s.calls).toHaveLength(1));
+    ac.abort();
+    await p;
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+  });
   it('OPTIONS preflight allowed origin -> 204', async () => {
-    const u = await start(ok);
+    const u = await start(spy().runner);
     const r = await fetch(`${u}/triage`, { method: 'OPTIONS', headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'POST' } });
     expect(r.status).toBe(204);
     expect(r.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+  });
+  it('wrong Host header -> 403 on every route', async () => {
+    const s = spy();
+    const u = await start(s.runner);
+    for (const [method, path] of [['GET', '/health'], ['POST', '/triage'], ['OPTIONS', '/triage']] as const) {
+      const r = await rawReq(u, { method, path, headers: { ...ORIGIN, Host: 'evil.example:8787' }, chunks: method === 'POST' ? [body({ email: 'x' })] : [] });
+      expect(r.status).toBe(403);
+    }
+    expect(s.calls).toHaveLength(0);
+  });
+  it('localhost Host is allowed', async () => {
+    const u = await start(spy().runner, { versionFn: async () => '1.0.0' });
+    const port = new URL(u).port;
+    const r = await rawReq(u, { path: '/health', headers: { Host: `localhost:${port}` } });
+    expect(r.status).toBe(200);
+  });
+  it('/health: foreign Origin -> 403, no Origin ok, allowed Origin ok', async () => {
+    const u = await start(spy().runner, { versionFn: async () => '9.9.9' });
+    expect((await fetch(`${u}/health`, { headers: { Origin: 'http://evil.example' } })).status).toBe(403);
+    const none = await fetch(`${u}/health`);
+    expect(none.status).toBe(200);
+    expect(await none.json()).toEqual({ ok: true, claude: true, version: '9.9.9' });
+    const ok = await fetch(`${u}/health`, { headers: { Origin: 'http://localhost:5173' } });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+  });
+  it('/health de-duplicates concurrent misses and caches success', async () => {
+    let n = 0;
+    const u = await start(spy().runner, { versionFn: async () => { n++; await new Promise((r) => setTimeout(r, 50)); return '1.2.3'; } });
+    await Promise.all([fetch(`${u}/health`), fetch(`${u}/health`), fetch(`${u}/health`)]);
+    await fetch(`${u}/health`);
+    expect(n).toBe(1);
+  });
+  it('/health caches failures for only 10s', async () => {
+    let n = 0;
+    let clock = 1_000_000;
+    const u = await start(spy().runner, { versionFn: async () => { n++; return null; }, now: () => clock });
+    const r1 = await fetch(`${u}/health`);
+    expect(await r1.json()).toEqual({ ok: true, claude: false });
+    clock += 5_000;
+    await fetch(`${u}/health`);
+    expect(n).toBe(1);
+    clock += 6_000;
+    await fetch(`${u}/health`);
+    expect(n).toBe(2);
   });
 });
