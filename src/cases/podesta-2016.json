@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "podesta-2016",
+  "title": "Podesta 2016",
+  "date": "2016-03-19",
+  "summary": "A spoofed Google security alert, with a Bitly link to a lookalike credential page, reached a campaign chairman's Gmail account. A staffer forwarded it to campaign IT, which replied that it was a legitimate email. The account was compromised and its contents were later published.",
+  "sources": [
+    { "title": "Motherboard/Vice: How hackers broke into the campaign chairman's and a former secretary of state's Gmail accounts", "url": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" },
+    { "title": "Motherboard/Vice: The campaign IT helpdesk was confident the phishing email wasn't a phishing email", "url": "https://www.vice.com/en/article/hillarys-it-guy-was-confident-phishing-email-wasnt-a-phishing-email/" },
+    { "title": "CBS News: The phishing email that hacked the account of the campaign chairman", "url": "https://www.cbsnews.com/news/the-phishing-email-that-hacked-the-account-of-john-podesta" },
+    { "title": "Bitdefender: This is the email that hacked the campaign chairman", "url": "https://www.bitdefender.com/blog/hotforsecurity/this-is-the-email-that-hacked-hillary-clintons-campaign-chief" },
+    { "title": "The Guardian: Investigation finds a typo led to the hack", "url": "https://www.theguardian.com/us-news/2016/dec/14/dnc-hillary-clinton-emails-hacked-russia-aide-typo-investigation-finds" }
+  ],
+  "groundTruth": "malicious",
+  "email": {
+    "from": { "value": "no-reply@accounts.googlemail.com", "provenance": "reconstructed" },
+    "returnPath": { "value": "bounce@mailer.attacker-controlled.example", "provenance": "reconstructed" },
+    "subject": { "value": "Someone has your password", "provenance": "sourced", "source": "https://www.cbsnews.com/news/the-phishing-email-that-hacked-the-account-of-john-podesta" },
+    "body": {
+      "value": "Someone just used your password to try to sign in to your Google Account. Details: Location: Ukraine. Google stopped this sign-in attempt. You should change your password immediately. [CHANGE PASSWORD]",
+      "provenance": "reconstructed"
+    },
+    "links": [
+      {
+        "text": "CHANGE PASSWORD",
+        "href": { "value": "https://bit.ly/reconstructed-short-link", "provenance": "reconstructed" },
+        "expandedHref": {
+          "value": "http://myaccount.google.com-securitysettingpage.tk/security/signinoptions/password",
+          "provenance": "sourced",
+          "source": "https://www.bitdefender.com/blog/hotforsecurity/this-is-the-email-that-hacked-hillary-clintons-campaign-chief"
+        }
+      }
+    ],
+    "auth": {
+      "spf": { "value": "fail", "provenance": "reconstructed" },
+      "dkim": { "value": "none", "provenance": "reconstructed" },
+      "dmarc": { "value": "fail", "provenance": "reconstructed" }
+    }
+  },
+  "signals": {
+    "linkShortener": true,
+    "lookalikeDomain": "myaccount.google.com-securitysettingpage.tk",
+    "displayNameMismatch": true,
+    "replyToMismatch": false,
+    "credentialHarvestPage": true,
+    "mfaEnabled": false
+  },
+  "attackChain": [
+    { "id": "delivered", "label": "Phishing email delivered", "attackId": "T1566.002", "preventedBy": [] },
+    { "id": "click", "label": "User clicks link", "attackId": "T1204.001", "preventedBy": ["userWarned", "domainBlocked"] },
+    { "id": "credentialsEntered", "label": "Credentials entered on fake page", "attackId": "T1056.003", "preventedBy": ["domainBlocked"], "afterClickMin": 2 },
+    { "id": "attackerLogin", "label": "Attacker logs in", "attackId": "T1078", "preventedBy": ["credentialsReset", "mfaEnforced"], "afterClickMin": 110 },
+    { "id": "mailboxCollection", "label": "Mailbox collected", "attackId": "T1114.002", "preventedBy": ["sessionsRevoked", "credentialsReset"], "final": true, "afterClickMin": 130 }
+  ],
+  "scenarios": [
+    { "id": "historical", "label": "Historical: reported, then clicked after the IT reply", "reportedAtMin": 40, "click": { "mode": "onBenignVerdict", "delayMin": 5 } },
+    { "id": "assume-breach", "label": "Assume breach: clicked before anyone reported it", "reportedAtMin": 40, "click": { "mode": "fixed", "atMin": 10 } }
+  ],
+  "recordedHumanError": {
+    "verdictText": {
+      "value": "This is a legitimate email. Change the password immediately and turn on two-factor authentication.",
+      "provenance": "sourced",
+      "source": "https://www.vice.com/en/article/hillarys-it-guy-was-confident-phishing-email-wasnt-a-phishing-email/"
+    },
+    "effectiveVerdict": "benign"
+  },
+  "cachedAi": null,
+  "historicalTimeline": [
+    { "label": "Phishing email delivered to the campaign chairman's Gmail account", "fact": { "value": "2016-03-19", "provenance": "sourced", "source": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" } },
+    { "label": "Chief of staff forwards the email to the campaign IT helpdesk", "fact": { "value": "Same period, March 2016 (exact time not public)", "provenance": "reconstructed" } },
+    { "label": "IT helpdesk replies that it is a legitimate email", "fact": { "value": "The reply said \"This is a legitimate email\"", "provenance": "sourced", "source": "https://www.vice.com/en/article/hillarys-it-guy-was-confident-phishing-email-wasnt-a-phishing-email/" } },
+    { "label": "Shortened link clicked", "fact": { "value": "Bitly statistics showed the link was clicked twice in March 2016", "provenance": "sourced", "source": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" } },
+    { "label": "IT staffer later says the reply should have read illegitimate", "fact": { "value": "December 2016 reporting on the typo", "provenance": "sourced", "source": "https://www.theguardian.com/us-news/2016/dec/14/dnc-hillary-clinton-emails-hacked-russia-aide-typo-investigation-finds" } }
+  ]
+}

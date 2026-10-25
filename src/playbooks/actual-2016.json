@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "actual-2016",
+  "name": "2016 actual workflow",
+  "nodes": [
+    {
+      "id": "intake",
+      "kind": "reportIntake",
+      "label": "Forward to IT",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "durationMin": 5,
+      "attackTags": [],
+      "config": {
+        "channel": "forward-to-it"
+      }
+    },
+    {
+      "id": "verdict",
+      "kind": "humanVerdict",
+      "label": "IT verdict (free text)",
+      "position": {
+        "x": 260,
+        "y": 0
+      },
+      "durationMin": 15,
+      "attackTags": [],
+      "config": {
+        "verdictInput": "free-text",
+        "twoPersonApproval": false
+      }
+    },
+    {
+      "id": "lessons",
+      "kind": "lessonsLearned",
+      "label": "Lessons learned",
+      "position": {
+        "x": 520,
+        "y": 0
+      },
+      "durationMin": 0,
+      "attackTags": [],
+      "config": {
+        "notes": ""
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-intake-verdict",
+      "source": "intake",
+      "target": "verdict"
+    },
+    {
+      "id": "e-verdict-lessons",
+      "source": "verdict",
+      "target": "lessons"
+    }
+  ]
+}
