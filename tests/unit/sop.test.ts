@@ -23,6 +23,15 @@ describe('playbookToSop', () => {
     expect(md).toContain('free text')
     expect(md).toContain('single approver')
   })
+  it('shows effective duration for two-person verdict (M5)', () => {
+    const md = playbookToSop(base())
+    const verdict = md.split('## ').find((b) => b.startsWith('Step 5: Verdict'))!
+    expect(verdict).toContain('**Duration:** 25 min')
+  })
+  it('describes the AI threshold as it behaves (I6)', () => {
+    const md = playbookToSop(base())
+    expect(md).toContain('Advisory only. Scores below 0.7 add no evidence weight.')
+  })
   it('puts orphans in an appendix', () => {
     const p = base(); p.nodes.push({ ...p.nodes[0], id: 'orphan', label: 'Stray node' })
     const md = playbookToSop(p)

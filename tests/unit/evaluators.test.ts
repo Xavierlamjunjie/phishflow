@@ -21,7 +21,52 @@ describe('evaluators', () => {
     const out = EVALUATORS.headerAnalysis(byKind('headerAnalysis'), ctx())
     expect(out.status).toBe('caught')
     expect(out.evidence.length).toBeGreaterThan(0)
-    expect(out.evidence.find((e) => /dkim/i.test(e.text))!.weight).toBe(0.25)
+    expect(out.evidence.find((e) => /spf/i.test(e.text))!.weight).toBe(0.3)
+  })
+
+  it('header checks fire only on an explicit fail, not on none (M1)', () => {
+    const out = EVALUATORS.headerAnalysis(byKind('headerAnalysis'), ctx())
+    expect(caseFile.email.auth.dkim.value).toBe('none')
+    expect(out.evidence.some((e) => /dkim/i.test(e.text))).toBe(false)
+    expect(out.evidence.some((e) => /dmarc/i.test(e.text))).toBe(true)
+  })
+
+  it('userNotification warns only after a malicious or suspicious verdict (I1)', () => {
+    const node = byKind('userNotification')
+    expect(EVALUATORS.userNotification(node, ctx({ verdict: 'malicious' })).controls).toEqual(['userWarned'])
+    expect(EVALUATORS.userNotification(node, ctx({ verdict: 'suspicious' })).controls).toEqual(['userWarned'])
+    const benign = EVALUATORS.userNotification(node, ctx({ verdict: 'benign' }))
+    expect(benign.controls).toEqual([])
+    expect(benign.note).toBe('User told the email is safe')
+    const none = EVALUATORS.userNotification(node, ctx({ verdict: null }))
+    expect(none.controls).toEqual([])
+    expect(none.note).toBe('No verdict to pass on')
+  })
+
+  it('ai triage applies the threshold (I6)', () => {
+    const node = byKind('aiTriage')
+    const a = { ...ai, label: 'phishing' as const, score: 0.6 }
+    const low = EVALUATORS.aiTriage({ ...node, config: { threshold: 0.7 } }, ctx({ ai: a }))
+    expect(low.evidence[0].weight).toBe(0)
+    expect(low.note).toContain('(below threshold 0.7)')
+    expect(low.status).toBe('caught')
+    const ok = EVALUATORS.aiTriage({ ...node, config: { threshold: 0.5 } }, ctx({ ai: a }))
+    expect(ok.evidence[0].weight).toBe(0.6)
+    expect(ok.note).not.toContain('below threshold')
+    const dflt = EVALUATORS.aiTriage({ ...node, config: {} }, ctx({ ai: a }))
+    expect(dflt.evidence[0].weight).toBe(0)
+  })
+
+  it('verdict note says why the recorded error applies (M4)', () => {
+    const free = EVALUATORS.humanVerdict(verdictNode({ verdictInput: 'free-text', twoPersonApproval: true }),
+      ctx({ evidence: [ev(0.9)], analysesRun: 2 }))
+    expect(free.note).toBe('Free-text verdict: recorded error not caught — "This is a legitimate email."')
+    const single = EVALUATORS.humanVerdict(verdictNode({ verdictInput: 'forced-choice', twoPersonApproval: false }),
+      ctx({ evidence: [ev(0.9)], analysesRun: 2 }))
+    expect(single.note).toBe('Single approver: recorded error not caught — "This is a legitimate email."')
+    const both = EVALUATORS.humanVerdict(verdictNode({ verdictInput: 'free-text', twoPersonApproval: false }),
+      ctx({ evidence: [ev(0.9)], analysesRun: 2 }))
+    expect(both.note).toBe('Free-text verdict, single approver: recorded error not caught — "This is a legitimate email."')
   })
 
   it('free-text verdict repeats the recorded error', () => {

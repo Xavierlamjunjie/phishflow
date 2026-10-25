@@ -51,6 +51,11 @@ describe('data', () => {
     for (const u of urls) expect(u.toLowerCase()).not.toContain('wikileaks');
   });
 
+  it('recorded human error is the exact sourced quote (I4)', () => {
+    expect(podesta.recordedHumanError!.verdictText.value).toBe('This is a legitimate email.');
+    expect(podesta.recordedHumanError!.verdictText.provenance).toBe('sourced');
+  });
+
   it('case names people by role', () => {
     const text = JSON.stringify(podesta);
     expect(text).not.toContain('Delavan');

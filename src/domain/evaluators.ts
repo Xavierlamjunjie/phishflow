@@ -28,7 +28,7 @@ function headerAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   const add = (text: string, weight: number, provenance: Provenance) =>
     evidence.push({ nodeId: node.id, text, weight, provenance })
   const auth = (flag: string, name: string, weight: number, fact: Fact<'pass' | 'fail' | 'none'>) => {
-    if (c[flag] === true && fact.value !== 'pass') add(`${name} ${fact.value}`, weight, fact.provenance)
+    if (c[flag] === true && fact.value === 'fail') add(`${name} ${fact.value}`, weight, fact.provenance)
   }
   auth('checkSpf', 'SPF', 0.3, email.auth.spf)
   auth('checkDkim', 'DKIM', 0.25, email.auth.dkim)
@@ -58,10 +58,13 @@ function urlAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
 
 function aiTriage(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   const { ai } = ctx
-  const weight = ai.label === 'phishing' ? ai.score : ai.label === 'suspicious' ? ai.score * 0.5 : 0
+  const threshold = typeof node.config.threshold === 'number' ? node.config.threshold : 0.7
+  const below = ai.score < threshold
+  const raw = ai.label === 'phishing' ? ai.score : ai.label === 'suspicious' ? ai.score * 0.5 : 0
+  const weight = below ? 0 : raw
   const provider = ai.provider === 'claude-code' ? `Claude Code (${ai.model ?? 'unknown'})`
     : ai.provider === 'heuristic' ? 'Heuristic' : 'Cached'
-  const note = `${provider} ${ai.score.toFixed(2)}`
+  const note = `${provider} ${ai.score.toFixed(2)}${below ? ` (below threshold ${threshold})` : ''}`
   const evidence: Evidence[] = [{ nodeId: node.id, text: `AI triage: ${ai.label} (${note})`, weight,
     provenance: 'reconstructed' }]
   const missed = ai.label === 'benign' && ctx.caseFile.groundTruth === 'malicious'
@@ -73,9 +76,11 @@ function humanVerdict(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   const strength = combineEvidence(ctx.evidence.map((e) => e.weight))
   let verdict: Verdict
   let note: string
+  const causes = [node.config.verdictInput === 'free-text' ? 'Free-text verdict' : null,
+    node.config.twoPersonApproval !== true ? 'single approver' : null].filter((x): x is string => x !== null)
   if ((node.config.verdictInput === 'free-text' || node.config.twoPersonApproval !== true) && err) {
     verdict = err.effectiveVerdict
-    note = `Recorded human error applies: "${err.verdictText.value}"`
+    note = `${causes.join(', ').replace(/^./, (ch) => ch.toUpperCase())}: recorded error not caught — "${err.verdictText.value}"`
   } else if (ctx.analysesRun === 0) {
     verdict = err?.effectiveVerdict ?? 'suspicious'
     note = 'No upstream analysis; verdict comes from the recorded human decision'
@@ -96,6 +101,15 @@ function containment(node: PlaybookNode): EvalOutput {
   return out({ controls, note: controls.length ? `Applies: ${controls.join(', ')}` : 'No controls enabled' })
 }
 
+/** A header or URL node counts as an analysis only if at least one of its checks is on. AI triage always counts. */
+export function countsAsAnalysis(node: PlaybookNode): boolean {
+  if (node.kind === 'aiTriage') return true
+  if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
+    return Object.values(node.config).some((v) => v === true)
+  }
+  return false
+}
+
 const passive = (note: string) => (): EvalOutput => out({ note })
 
 export const EVALUATORS: Record<NodeKind, (node: PlaybookNode, ctx: EvalContext) => EvalOutput> = {
@@ -106,6 +120,11 @@ export const EVALUATORS: Record<NodeKind, (node: PlaybookNode, ctx: EvalContext)
   humanVerdict,
   decision: passive('Routing is handled by the replay engine'),
   containment,
-  userNotification: () => out({ controls: ['userWarned'], note: 'User notified' }),
+  userNotification: (_node, ctx) =>
+    ctx.verdict === 'malicious' || ctx.verdict === 'suspicious'
+      ? out({ controls: ['userWarned'], note: 'User notified' })
+      : ctx.verdict === 'benign'
+        ? out({ note: 'User told the email is safe' })
+        : out({ note: 'No verdict to pass on' }),
   lessonsLearned: passive('Lessons recorded'),
 }

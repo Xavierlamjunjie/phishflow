@@ -58,7 +58,7 @@
   ],
   "recordedHumanError": {
     "verdictText": {
-      "value": "This is a legitimate email. Change the password immediately and turn on two-factor authentication.",
+      "value": "This is a legitimate email.",
       "provenance": "sourced",
       "source": "https://www.vice.com/en/article/hillarys-it-guy-was-confident-phishing-email-wasnt-a-phishing-email/"
     },
@@ -69,6 +69,7 @@
     { "label": "Phishing email delivered to the campaign chairman's Gmail account", "fact": { "value": "2016-03-19", "provenance": "sourced", "source": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" } },
     { "label": "Chief of staff forwards the email to the campaign IT helpdesk", "fact": { "value": "Same period, March 2016 (exact time not public)", "provenance": "reconstructed" } },
     { "label": "IT helpdesk replies that it is a legitimate email", "fact": { "value": "The reply said \"This is a legitimate email\"", "provenance": "sourced", "source": "https://www.vice.com/en/article/hillarys-it-guy-was-confident-phishing-email-wasnt-a-phishing-email/" } },
+    { "label": "IT helpdesk reply also advises changing the password and turning on two-factor authentication", "fact": { "value": "Paraphrased advice; the exact wording is not quoted here", "provenance": "reconstructed" } },
     { "label": "Shortened link clicked", "fact": { "value": "Bitly statistics showed the link was clicked twice in March 2016", "provenance": "sourced", "source": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" } },
     { "label": "IT staffer later says the reply should have read illegitimate", "fact": { "value": "December 2016 reporting on the typo", "provenance": "sourced", "source": "https://www.theguardian.com/us-news/2016/dec/14/dnc-hillary-clinton-emails-hacked-russia-aide-typo-investigation-finds" } }
   ]

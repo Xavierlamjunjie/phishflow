@@ -1,6 +1,7 @@
 import type { NistPhase, Playbook, PlaybookNode, Verdict } from './types'
 import { NODE_TYPES } from './nodeTypes'
 import { findEntry } from './graph'
+import { effectiveDuration } from './evaluators'
 
 const PHASE: Record<NistPhase, string> = {
   'detection-analysis': 'Detection and analysis',
@@ -32,7 +33,7 @@ function configSentences(n: PlaybookNode): string[] {
         ['lookalikeCheck', 'check for lookalike domains'], ['detonate', 'detonate in a sandbox']]))}.`)
       break
     case 'aiTriage':
-      out.push(`Advisory only. Flags as phishing at a score of ${String(c.threshold ?? 'n/a')} or higher.`)
+      out.push(`Advisory only. Scores below ${String(c.threshold ?? 0.7)} add no evidence weight.`)
       break
     case 'humanVerdict':
       out.push(c.verdictInput === 'free-text'
@@ -100,7 +101,7 @@ export function playbookToSop(p: Playbook): string {
     lines.push(`- **ATT&CK:** ${list(n.attackTags)}`)
     const cfg = configSentences(n)
     if (cfg.length) lines.push(`- **Configuration:** ${cfg.join(' ')}`)
-    lines.push(`- **Duration:** ${n.durationMin} min`)
+    lines.push(`- **Duration:** ${effectiveDuration(n)} min`)
     const groups = new Map<string, Verdict[]>()
     const plain: string[] = []
     for (const e of p.edges.filter((x) => x.source === n.id)) {
