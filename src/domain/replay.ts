@@ -1,0 +1,147 @@
+import { EVALUATORS, effectiveDuration, type EvalContext } from './evaluators'
+import { findEntry, validatePlaybook, type GraphIssue } from './graph'
+import type {
+  CaseFile, ControlId, Evidence, NodeStatus, Playbook, TriageResult, Verdict,
+} from './types'
+
+export interface NodeResult { status: NodeStatus; startMin: number | null; endMin: number | null; note: string;
+  evidence: Evidence[]; controls: ControlId[]; verdict?: Verdict }
+export interface TimelineEvent { tMin: number; side: 'attack' | 'defence'; text: string;
+  status: NodeStatus | 'happened' | 'prevented'; nodeId?: string; stepId?: string; attackId?: string }
+export interface ReplayResult { ok: true;
+  outcome: { kind: 'breach' | 'stopped'; reason: string; stoppedAtStepId: string | null };
+  nodeResults: Record<string, NodeResult>; path: Array<{ nodeId: string; viaEdgeId: string | null }>;
+  events: TimelineEvent[]; warnings: GraphIssue[] }
+export type ReplayOutput = ReplayResult | { ok: false; issues: GraphIssue[] }
+
+const BLOCKING = new Set<GraphIssue['code']>(['no-entry', 'multiple-entries', 'cycle', 'dangling-edge'])
+const ANALYSES = new Set(['headerAnalysis', 'urlAnalysis', 'aiTriage'])
+
+interface Prevented { stepId: string; t: number; controls: ControlId[]; neverClicked: boolean }
+
+export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: TriageResult): ReplayOutput {
+  const all = validatePlaybook(p)
+  const blocking = all.filter((i) => BLOCKING.has(i.code))
+  if (blocking.length) return { ok: false, issues: blocking }
+  const warnings = all.filter((i) => !BLOCKING.has(i.code))
+  const scenario = c.scenarios.find((s) => s.id === scenarioId)
+  if (!scenario) throw new Error(`Unknown scenario '${scenarioId}'`)
+
+  const nodeResults: Record<string, NodeResult> = {}
+  for (const n of p.nodes) {
+    nodeResults[n.id] = { status: 'not-reached', startMin: null, endMin: null, note: '', evidence: [], controls: [] }
+  }
+  const path: ReplayResult['path'] = []
+  const events: TimelineEvent[] = []
+  const controlTimes: Partial<Record<ControlId, number>> = {}
+  const nodeById = new Map(p.nodes.map((n) => [n.id, n]))
+  let walkEnd = 0
+  let firstBenign: number | null = null
+  let firstNonBenign: number | null = null
+
+  // 2. Defence walk
+  if (scenario.reportedAtMin === null) {
+    for (const n of p.nodes) nodeResults[n.id].note = 'Never reported'
+  } else {
+    const ctx: EvalContext = { caseFile: c, evidence: [], verdict: null, ai, analysesRun: 0 }
+    let t = scenario.reportedAtMin
+    walkEnd = t
+    const visited = new Set<string>()
+    const walk = (id: string, via: string | null) => {
+      if (visited.has(id)) return
+      visited.add(id)
+      const node = nodeById.get(id)!
+      const startMin = t
+      const res = EVALUATORS[node.kind](node, ctx)
+      const endMin = t + effectiveDuration(node)
+      t = endMin
+      walkEnd = Math.max(walkEnd, endMin)
+      if (ANALYSES.has(node.kind)) ctx.analysesRun++
+      ctx.evidence.push(...res.evidence)
+      for (const k of res.controls) controlTimes[k] = Math.min(controlTimes[k] ?? Infinity, endMin)
+      if (res.verdict) {
+        ctx.verdict = res.verdict
+        if (node.kind === 'humanVerdict') {
+          if (res.verdict === 'benign') firstBenign ??= endMin
+          else firstNonBenign ??= endMin
+        }
+      }
+      nodeResults[id] = { status: res.status, startMin, endMin, note: res.note, evidence: res.evidence,
+        controls: res.controls, verdict: res.verdict }
+      path.push({ nodeId: id, viaEdgeId: via })
+      const out = p.edges.filter((e) => e.source === id)
+      if (node.kind === 'decision') {
+        const edge = out.find((e) => e.branch !== undefined && e.branch === ctx.verdict)
+        if (!edge) nodeResults[id].note = `No route for '${ctx.verdict ?? 'none'}'`
+        events.push({ tMin: endMin, side: 'defence', text: `${node.label}: ${nodeResults[id].note}`,
+          status: res.status, nodeId: id })
+        if (edge) walk(edge.target, edge.id)
+        return
+      }
+      events.push({ tMin: endMin, side: 'defence', text: `${node.label}: ${res.note}`, status: res.status,
+        nodeId: id })
+      for (const e of out) walk(e.target, e.id)
+    }
+    walk(findEntry(p)!, null)
+  }
+
+  // 3. Attack timeline
+  const chain = c.attackChain
+  const clickIdx = chain.findIndex((s) => s.id === 'click')
+  let clickTime: number | null
+  let neverClickTime = 0
+  if (scenario.click.mode === 'fixed') clickTime = scenario.click.atMin
+  else if (firstBenign !== null) clickTime = (firstBenign as number) + scenario.click.delayMin
+  else { clickTime = null; neverClickTime = (firstNonBenign as number | null) ?? walkEnd }
+
+  const happened: Array<{ stepId: string; t: number }> = []
+  let prevented: Prevented | null = null
+  for (let i = 0; i < chain.length && !prevented; i++) {
+    const s = chain[i]
+    if (i >= clickIdx && clickTime === null) {
+      events.push({ tMin: neverClickTime, side: 'attack', status: 'prevented', stepId: s.id, attackId: s.attackId,
+        text: `${s.label}: never happens, no benign verdict reached the user` })
+      prevented = { stepId: s.id, t: neverClickTime, neverClicked: true,
+        controls: s.preventedBy.filter((k) => (controlTimes[k] ?? Infinity) <= neverClickTime) }
+      break
+    }
+    const ts = i < clickIdx ? 0 : s.id === 'click' ? clickTime! : clickTime! + (s.afterClickMin ?? 0)
+    const hit = s.preventedBy.filter((k) => (controlTimes[k] ?? Infinity) <= ts)
+    if (hit.length) {
+      events.push({ tMin: ts, side: 'attack', text: `${s.label}: prevented by ${hit.join(', ')}`,
+        status: 'prevented', stepId: s.id, attackId: s.attackId })
+      prevented = { stepId: s.id, t: ts, controls: hit, neverClicked: false }
+    } else {
+      happened.push({ stepId: s.id, t: ts })
+      events.push({ tMin: ts, side: 'attack', text: s.label, status: 'happened', stepId: s.id, attackId: s.attackId })
+    }
+  }
+
+  // 4. Outcome
+  let outcome: ReplayResult['outcome']
+  const pv = prevented as Prevented | null
+  if (!pv) {
+    outcome = { kind: 'breach', stoppedAtStepId: null,
+      reason: `${chain[chain.length - 1].label} at T+${happened[happened.length - 1].t}` }
+  } else {
+    const label = chain.find((x) => x.id === pv.stepId)!.label
+    const reason = pv.neverClicked
+      ? `Stopped at ${label}: no benign verdict reached the user (T+${pv.t})`
+      : `Stopped at ${label}: ${pv.controls.join(', ')} at T+${Math.min(...pv.controls.map((k) => controlTimes[k]!))} before T+${pv.t}`
+    outcome = { kind: 'stopped', stoppedAtStepId: pv.stepId, reason }
+  }
+
+  // 5. Status upgrades
+  for (const r of Object.values(nodeResults)) {
+    if (r.endMin === null || r.controls.length === 0) continue
+    const end = r.endMin
+    if (pv && r.controls.some((k) => pv.controls.includes(k) && end <= pv.t)) { r.status = 'caught'; continue }
+    const late = r.controls.some((k) => happened.some((h) =>
+      chain.find((x) => x.id === h.stepId)!.preventedBy.includes(k) && h.t < end))
+    if (late) r.status = 'too-late'
+  }
+
+  // 6. Sort: defence before attack at equal times (sort is stable)
+  events.sort((a, b) => a.tMin - b.tMin || (a.side === b.side ? 0 : a.side === 'defence' ? -1 : 1))
+  return { ok: true, outcome, nodeResults, path, events, warnings }
+}
