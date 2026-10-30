@@ -204,6 +204,24 @@
 .react-flow__controls-button {
     border-bottom-color: var(--pf-border-subtle);
 }
+/* Ports other than the Decision branch ports stay out of the picture until they are useful: in the
+   editor they appear on a hovered or selected node, and every target port shows while a connection is drawn. */
+.pf-port-hidden {
+    opacity: 0;
+}
+.pf-editor .react-flow__node:hover .pf-port-hidden,
+.pf-editor .react-flow__node.selected .pf-port-hidden,
+.pf-connecting .pf-editor .react-flow__handle.target.pf-port-hidden {
+    opacity: 1;
+}
+.pf-editor .react-flow__handle.connectingto,
+.pf-editor .react-flow__handle.valid {
+    border-color: var(--pf-accent);
+}
+.pf-editor .react-flow__node.dragging {
+    border-radius: var(--pf-radius-node);
+    box-shadow: var(--pf-shadow-drag);
+}
 
 @layer base {
   * {

@@ -274,7 +274,7 @@ Text needs 4.5:1. Meaningful lines and outlines need 3:1. Every pair passes.
 - **Data** (mono 420, 11–14px, `tnum` + `zero`): times, IDs, codes, numbers.
 
 ### Named Rules
-**The 11px Floor Rule.** Nothing renders below 11px, measured on screen (computed size × canvas zoom). Screen-share compression erases anything smaller. Demo states therefore run the canvas at zoom 1.0; node titles render at 14px. Fit-to-view has a 0.85 floor for a user's oversized graph, which is outside the demo.
+**The 11px Floor Rule.** Nothing renders below 11px, measured on screen (computed size × canvas zoom). Screen-share compression erases anything smaller. Demo states therefore run the canvas at zoom 1.0; node titles render at 14px. The canvas never zooms below 1.0 (ruling R21: at 0.85 the band labels fell to 9.35px), so an oversized graph is navigated by panning, never by shrinking.
 
 **The Data-Wears-Mono Rule.** If it's a time, an ID, a code, a score or a URL, it's mono. If it's a word a person would say, it's Archivo.
 
@@ -298,7 +298,7 @@ The spacing scale is a 4px base (2, 4, 6, 8, 12, 16, 20, 24, 32, 40). Groups are
   - Row 1: Report intake → Header analysis → URL analysis.
   - Row 2: AI triage → Human verdict → Decision. Decision sits at the end of the row, with the most open space around it.
   - Row 3: Containment → User notification → Lessons learned.
-- **Viewport rule:** demo states run at **zoom 1.0** (`--pf-zoom-demo`), so 11px stays 11px. The initial viewport centres on the entry node, then follows the replay token. When the whole graph fits it is centred, and left-aligned with a 24px margin when the minimap sits beside it. Fit-to-view never goes below 0.85 (`--pf-zoom-min`), and that floor applies only to a user's own oversized graph, never to a demo state. Panning stays available: drag the pane, or scroll (the wheel pans, Shift+wheel pans sideways, `panOnScroll`); Ctrl+wheel, pinch and the zoom controls zoom, clamped at 0.85. When the canvas is narrower than the graph (1280 with the palette open), drag, scroll or Fit view reaches every node.
+- **Viewport rule:** demo states run at **zoom 1.0** (`--pf-zoom-demo`), so 11px stays 11px. The initial viewport centres on the entry node, then follows the replay token. When the whole graph fits it is centred, and left-aligned with a 24px margin when the minimap sits beside it. The zoom floor is 1.0 (`--pf-zoom-min`, ruling R21) for every graph, so 11px is never shrunk. **Fit view** returns to this home view at zoom 1: it centres the graph when it fits and otherwise centres on the entry node, instead of shrinking. Navigate by panning: drag the pane, or scroll (the wheel pans, Shift+wheel pans sideways, `panOnScroll`); Ctrl+wheel, pinch and the zoom controls zoom between 1.0 and the 1.5 maximum. When the canvas is narrower than the graph (1280 with the palette open), drag, scroll or Fit view reaches every node.
 - **Minimap** appears bottom-right only when the canvas is wide enough that it covers no node and no route (canvas ≥ graph + 12px detour + 24px margins + 136px). At 1440 with the palette collapsed it shows; at 1280, or with the palette open, it hides.
 - The canvas snaps to a 16px grid, which is also the dot pattern.
 

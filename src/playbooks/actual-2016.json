@@ -22,7 +22,7 @@
       "kind": "humanVerdict",
       "label": "Human verdict",
       "position": {
-        "x": 260,
+        "x": 320,
         "y": 0
       },
       "durationMin": 15,
@@ -37,7 +37,7 @@
       "kind": "lessonsLearned",
       "label": "Lessons learned",
       "position": {
-        "x": 520,
+        "x": 640,
         "y": 0
       },
       "durationMin": 0,

@@ -9,16 +9,14 @@
 //   &evidence=open                expand the collapsible evidence section in the inspector
 // Every time, status, lead time and countdown below is derived from the real simulate() result for the
 // improved playbook in the assume-breach scenario, gated by the preview's case clock.
-import type { ComponentType, CSSProperties, ReactNode } from 'react'
-import {
-  BaseEdge, Background, BackgroundVariant, Controls, EdgeLabelRenderer, Handle, MiniMap, Position, ReactFlow,
-  type Edge, type EdgeProps, type Node, type NodeProps,
-} from '@xyflow/react'
+// The node, edge, palette, top-bar frame and canvas chrome are the editor's own shared components
+// (PlaybookNodeView, FlowEdge, Palette, TopBar, Canvas), so the preview and the app render from one source.
+import type { ReactNode } from 'react'
+import { Position, ReactFlow, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  Check, ChevronDown, ChevronRight, CircleDashed, CircleMinus, ClockAlert, Columns2, Crosshair, FileSearch, FileText, Gauge,
-  Hourglass, Inbox, Info, Link2, LockKeyhole, Megaphone, NotebookPen, PanelLeftClose, PanelLeftOpen, Pause, Play,
-  RotateCcw, ShieldCheck, ShieldX, Split, StepForward, Timer, UserCheck, UserRoundCheck, type LucideProps,
+  Check, ChevronDown, ChevronRight, Columns2, Crosshair, FileText, Hourglass, Pause, Play,
+  RotateCcw, ShieldCheck, ShieldX, StepForward, Timer,
 } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
 import { Switch } from '@/ui/components/ui/switch'
@@ -26,11 +24,18 @@ import { simulate, CONTROL_LABEL, type ReplayResult, type TimelineEvent } from '
 import { NODE_TYPES } from '@/domain/nodeTypes'
 import { effectiveDuration } from '@/domain/evaluators'
 import { combineEvidence } from '@/domain/evidence'
-import type { AttackStep, CaseFile, ControlId, NistPhase, NodeKind, NodeStatus, Playbook, PlaybookNode } from '@/domain/types'
+import type { AttackStep, CaseFile, ControlId, NistPhase, NodeStatus, Playbook, PlaybookNode } from '@/domain/types'
 import caseJson from '@/cases/podesta-2016.json'
 import playbookJson from '@/playbooks/improved-credential-phish.json'
-
-type Icon = ComponentType<LucideProps>
+import {
+  Glyph, HANDLE_Y, KIND_ICON, NODE_H, NODE_W, PHASE, PORT_X, STATUS, bandLabel, cap, nodeCodes, nodeSummary, providerName,
+  scenarioShort, t, t3,
+} from '@/ui/vocab'
+import { isResolved as resolved, nodeTypes, type NodeLook, type PlaybookFlowNode, type Port } from '@/ui/PlaybookNodeView'
+import { EDGE_STYLE, edgeTypes, type EdgeLook, type FlowEdgeData, type PlaybookFlowEdge } from '@/ui/FlowEdge'
+import { Palette } from '@/ui/Palette'
+import { FauxSelect, TopBarFrame, TopBarIdentity } from '@/ui/TopBar'
+import { CanvasChrome, MAX_ZOOM, MINIMAP_W, MIN_ZOOM } from '@/ui/Canvas'
 
 /* ================= inputs ================= */
 
@@ -61,22 +66,6 @@ const PLAYBOOK_NAME = q.get('name') === 'long'
 
 /* ================= vocabulary ================= */
 
-const PHASE: Record<NistPhase, { short: string; full: string; code: string; css: string }> = {
-  'detection-analysis': { short: 'Detection & Analysis', full: 'Detection & Analysis', code: 'DA', css: 'da' },
-  'containment-eradication-recovery': { short: 'Containment & Recovery', full: 'Containment, Eradication & Recovery', code: 'CER', css: 'cer' },
-  'post-incident': { short: 'Post-Incident', full: 'Post-Incident Activity', code: 'PI', css: 'pi' },
-}
-const STATUS: Record<NodeStatus, { label: string; icon: Icon; css: string }> = {
-  caught: { label: 'Caught', icon: ShieldCheck, css: 'caught' },
-  neutral: { label: 'Neutral', icon: CircleMinus, css: 'neutral' },
-  missed: { label: 'Missed', icon: ShieldX, css: 'missed' },
-  'too-late': { label: 'Too late', icon: ClockAlert, css: 'too-late' },
-  'not-reached': { label: 'Not reached', icon: CircleDashed, css: 'not-reached' },
-}
-const KIND_ICON: Record<NodeKind, Icon> = {
-  reportIntake: Inbox, headerAnalysis: FileSearch, urlAnalysis: Link2, aiTriage: Gauge, humanVerdict: UserCheck,
-  decision: Split, containment: LockKeyhole, userNotification: Megaphone, lessonsLearned: NotebookPen,
-}
 /** Attack-step names for the strip (short) and for countdowns (the event as a noun). */
 const STEP_SHORT: Record<string, string> = {
   delivered: 'Email delivered', click: 'User clicks link', credentialsEntered: 'Credentials entered',
@@ -91,16 +80,11 @@ const STEP_EVENT: Record<string, string> = {
   delivered: 'Delivery', click: 'Link click', credentialsEntered: 'Credential entry',
   attackerLogin: 'Login attempt', mailboxCollection: 'Mailbox collection',
 }
-const t = (m: number) => `T+${m}`
-const t3 = (m: number) => `T+${String(Math.max(0, m)).padStart(3, '0')}`
 const mins = (m: number) => `${m} min`
 const labels = (ks: ControlId[]) => ks.map((k) => CONTROL_LABEL[k]).join(', ')
 const controlText = (s: string) =>
   s.replace(/\b(userWarned|credentialsReset|sessionsRevoked|mfaEnforced|domainBlocked|emailPurged)\b/g,
     (k) => CONTROL_LABEL[k as ControlId])
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
-
-const bandLabel = 'text-2xs font-semibold uppercase tracking-[var(--pf-tracking-label)] [font-stretch:var(--pf-stretch-condensed)]'
 
 /* ================= replay facts, derived from the engine and gated by the clock ================= */
 
@@ -152,7 +136,6 @@ function decider(id: string): Decider {
   return { at: Math.max(end, LAST_EVENT), stepId: null }
 }
 
-type NodeLook = NodeStatus | 'waiting' | 'running' | 'pending'
 function nodeLook(id: string): NodeLook {
   const r = R!.nodeResults[id]
   if (r.startMin === null || r.endMin === null) return isComplete ? 'not-reached' : 'waiting'
@@ -161,7 +144,6 @@ function nodeLook(id: string): NodeLook {
   if (CLOCK < decider(id).at) return 'pending'
   return r.status
 }
-const resolved = (l: NodeLook) => l !== 'waiting' && l !== 'running' && l !== 'pending'
 
 type StepLook = NodeStatus | 'scheduled'
 function stepLook(s: AttackStep): StepLook {
@@ -197,280 +179,46 @@ function tooLateFacts(id: string) {
 
 /* ================= canvas layout (3 columns x 3 rows, wrap edges between rows) ================= */
 
-const NODE_W = 216
-const NODE_H = 124
 const COLS = [0, 320, 640]
 const ROWS = [0, 180, 368]
 const GRAPH_W = COLS[2] + NODE_W
-/** Side handles sit level with the title row, so edges along a row run straight. */
-const HANDLE_Y = 38
-/** Decision ports: Malicious and Benign leave from the bottom, Suspicious from the right. */
-const PORT_X = { malicious: 40, benign: 176 }
 const POS: Record<string, [number, number]> = {
   intake: [COLS[0], ROWS[0]], headers: [COLS[1], ROWS[0]], urls: [COLS[2], ROWS[0]],
   ai: [COLS[0], ROWS[1]], verdict: [COLS[1], ROWS[1]], decision: [COLS[2], ROWS[1]],
   contain: [COLS[0], ROWS[2]], notify: [COLS[1], ROWS[2]], lessons: [COLS[2], ROWS[2]],
 }
-const ORDER = ['intake', 'headers', 'urls', 'ai', 'verdict', 'decision', 'contain', 'notify', 'lessons']
+/** Node codes (DA-03): numbered per phase in playbook order, which is the grid's row-major order. */
+const codeOf = nodeCodes(PLAYBOOK.nodes)
 
-const codeOf = (() => {
-  const counters: Record<string, number> = {}
-  const out: Record<string, string> = {}
-  for (const id of ORDER) {
-    const c = PHASE[NODE_TYPES[nodeById(id).kind].phase].code
-    counters[c] = (counters[c] ?? 0) + 1
-    out[id] = `${c}-${String(counters[c]).padStart(2, '0')}`
-  }
-  return out
-})()
-
-/* ================= node summaries (<= 34 chars, what the node checks or decided) ================= */
-
-const verdictMode = (n: PlaybookNode) =>
-  `${n.config.verdictInput === 'free-text' ? 'Free text' : 'Forced choice'} · ${n.config.twoPersonApproval === true ? '2 approvers' : '1 approver'}`
+/* ================= node summaries (shared nodeSummary, fed from the replay) ================= */
 
 function summary(n: PlaybookNode, look: NodeLook): string {
-  const r = R!.nodeResults[n.id]
-  const done = resolved(look) || look === 'pending'
-  switch (n.kind) {
-    case 'reportIntake': return n.config.channel === 'report-button' ? 'User report via report button' : 'Forwarded to IT'
-    case 'headerAnalysis': {
-      if (!done) return 'Checks SPF · DKIM · DMARC · spoof'
-      const auth = r.evidence.map((e) => /^(SPF|DKIM|DMARC) fail$/.exec(e.text)?.[1]).filter(Boolean)
-      const spoof = r.evidence.some((e) => e.text.startsWith('Display name')) ? ' · name spoof' : ''
-      return auth.length ? `${auth.join(' + ')} fail${spoof}` : 'No header findings'
-    }
-    case 'urlAnalysis': {
-      if (!done) return 'Expand · lookalike · sandbox'
-      const look2 = r.evidence.find((e) => e.text.startsWith('Lookalike domain'))
-      const tld = look2 ? look2.text.slice(look2.text.lastIndexOf('.')) : ''
-      return r.evidence.length ? `bit.ly → lookalike ${tld} domain` : 'No URL findings'
-    }
-    case 'aiTriage': {
-      const ai = CASE.cachedAi!
-      return `${ai.provider === 'cached' ? 'Cached' : ai.provider === 'heuristic' ? 'Heuristic' : 'Claude Code'}${ai.model ? ` · ${ai.model}` : ''}`
-    }
-    case 'humanVerdict': return verdictMode(n)
-    case 'decision': {
-      if (!done) return 'Routes on the human verdict'
-      const via = R!.path.find((p) => p.nodeId !== n.id && PLAYBOOK.edges.find((e) => e.id === p.viaEdgeId)?.source === n.id)
-      return via ? `${r.note} → ${nodeById(via.nodeId).label}` : r.note
-    }
-    case 'containment': {
-      const short: Record<string, string> = { resetCredentials: 'reset', revokeSessions: 'revoke', enforceMfa: 'MFA', blockDomain: 'block', purgeEmail: 'purge' }
-      const on = Object.keys(short).filter((k) => n.config[k] === true).map((k) => short[k])
-      return on.length ? cap(on.join(', ')) : 'No controls enabled'
-    }
-    case 'userNotification':
-      return `${n.config.notifyReporter === true ? 'Notify reporter' : 'No reporter notice'} · ${n.config.orgWideWarning === true ? 'org warning' : 'no org warning'}`
-    case 'lessonsLearned': return 'Notes feed the SOP export'
-  }
-}
-
-/* ================= node ================= */
-
-type Port = { id: string; type: 'source' | 'target'; position: Position; style?: CSSProperties; visible?: boolean; color?: string }
-type FlowData = { pnode: PlaybookNode; ports: Port[] }
-
-function Glyph({ status, size = 13 }: { status: NodeStatus; size?: number }) {
-  const S = STATUS[status]
-  return <S.icon size={size} strokeWidth={2} className="shrink-0" style={{ color: `var(--pf-status-${S.css})` }} aria-hidden />
-}
-
-function lineFor(look: NodeLook) {
-  if (look === 'running') return 'var(--pf-running)'
-  if (look === 'waiting') return 'var(--pf-border-strong)'
-  if (look === 'pending') return 'var(--pf-pending-line)'
-  return `var(--pf-status-${STATUS[look].css}-line)`
-}
-
-function FlowNode({ data, selected }: NodeProps<Node<FlowData>>) {
-  const n = data.pnode
-  const P = PHASE[NODE_TYPES[n.kind].phase]
-  const KindIcon = KIND_ICON[n.kind]
-  const look = nodeLook(n.id)
-  const r = R!.nodeResults[n.id]
-  const ai = CASE.cachedAi!
-  return (
-    <div className="relative flex flex-col overflow-hidden rounded-[var(--pf-radius-node)] bg-raised"
-      style={{ width: NODE_W, height: NODE_H, border: `1px ${look === 'not-reached' ? 'dashed' : 'solid'} ${lineFor(look)}`,
-        boxShadow: selected ? 'var(--xy-node-boxshadow-selected)' : undefined }}>
-      <div className={`flex h-[22px] shrink-0 items-center justify-between px-2 ${bandLabel}`}
-        style={{ background: `var(--pf-phase-${P.css}-wash)`, color: `var(--pf-phase-${P.css})`, borderBottom: `1px solid var(--pf-phase-${P.css}-line)` }}>
-        <span>{P.short}</span>
-        <span className="font-mono font-medium normal-case tracking-normal text-ink-3">{codeOf[n.id]}</span>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col px-2 pt-1.5">
-        <div className="flex items-center gap-1.5">
-          <KindIcon size={15} strokeWidth={1.75} className="shrink-0 text-ink-2" aria-hidden />
-          <span data-measure="node-title" className="text-md font-semibold text-ink">{n.label}</span>
-          <span className="ml-auto shrink-0 font-mono text-2xs text-ink-3">{effectiveDuration(n)}m</span>
-        </div>
-        {(n.kind === 'humanVerdict' || n.kind === 'aiTriage') && (
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <span className={`inline-flex h-[18px] items-center gap-1 rounded-[var(--pf-radius-cell)] border border-line-strong px-1.5 text-ink ${bandLabel}`}>
-              {n.kind === 'humanVerdict' ? <UserRoundCheck size={12} aria-hidden /> : <Info size={12} aria-hidden />}
-              {n.kind === 'humanVerdict' ? 'Human gate' : 'Advisory'}
-            </span>
-            {n.kind === 'aiTriage' && resolved(look) && <span className="font-mono text-2xs text-ink-2">{ai.label} {ai.score.toFixed(2)}</span>}
-            {n.kind === 'humanVerdict' && resolved(look) && r.verdict && <span className="text-xs font-semibold text-ink">→ {cap(r.verdict)}</span>}
-          </div>
-        )}
-        <div className="mt-1 text-xs whitespace-nowrap text-ink-2">{summary(n, look)}</div>
-        {n.attackTags.length > 0 && (
-          <div className="mt-1.5 flex gap-0.5">
-            {n.attackTags.map((tag) => (
-              <span key={tag} className="rounded-[var(--pf-radius-cell)] bg-overlay px-1 font-mono text-2xs text-ink-3">{tag}</span>
-            ))}
-          </div>
-        )}
-      </div>
-      <Footer look={look} id={n.id} />
-      {data.ports.map((h) => (
-        <Handle key={h.id} id={h.id} type={h.type} position={h.position}
-          className={h.visible ? '' : '!opacity-0'}
-          style={{ ...h.style, ...(h.visible ? { borderColor: h.color, background: 'var(--pf-surface-canvas)' } : {}) }} />
-      ))}
-    </div>
-  )
-}
-
-function Footer({ look, id }: { look: NodeLook; id: string }) {
-  const r = R!.nodeResults[id]
-  if (look === 'running') {
-    return (
-      <div className="flex h-[24px] shrink-0 items-center gap-1.5 border-t border-running bg-running-wash px-2 text-running">
-        <Timer size={13} strokeWidth={2} className="shrink-0" aria-hidden />
-        <span className={`${bandLabel} font-bold`}>Running</span>
-        <span className="ml-auto font-mono text-2xs">until {t(r.endMin!)}</span>
-      </div>
-    )
-  }
-  if (look === 'waiting') {
-    return (
-      <div className="flex h-[24px] shrink-0 items-center gap-1.5 border-t border-line px-2 text-ink-3">
-        <Hourglass size={13} strokeWidth={2} className="shrink-0" aria-hidden />
-        <span className={bandLabel}>Waiting</span>
-      </div>
-    )
-  }
-  if (look === 'pending') {
-    // Rule 2: controls are live, the result waits for the attack step that decides it.
-    return (
-      <div className="flex h-[24px] shrink-0 items-center gap-1.5 border-t border-pending-line bg-pending-wash px-2 text-pending">
-        <Hourglass size={13} strokeWidth={2} className="shrink-0" aria-hidden />
-        <span className="text-2xs font-semibold whitespace-nowrap [font-stretch:var(--pf-stretch-condensed)]">Applied · outcome pending</span>
-      </div>
-    )
-  }
-  const S = STATUS[look]
-  const dim = look === 'not-reached'
-  const d = decider(id)
-  return (
-    <div className="flex h-[24px] shrink-0 items-center gap-1.5 px-2"
-      style={{ background: `var(--pf-status-${S.css}-wash)`, borderTop: `1px ${dim ? 'dashed' : 'solid'} var(--pf-status-${S.css}-line)`, color: `var(--pf-status-${S.css})` }}>
-      <Glyph status={look} />
-      <span className={`${bandLabel} font-bold`}>{S.label}</span>
-      {/* Case time of the result: when it became known, never backdated to the control time. */}
-      {!dim && r.endMin !== null && <span className="ml-auto font-mono text-2xs">{t(Math.max(r.endMin, d.at))}</span>}
-    </div>
-  )
-}
-
-/* ================= edges: orthogonal routes, arrowheads in the line colour ================= */
-
-type EdgeLook = 'idle' | 'traversed' | 'active' | 'taken' | 'not-taken'
-type Route = 'row' | 'wrap' | 'detour'
-type FlowEdgeData = { look: EdgeLook; route: Route; label?: string; labelAt?: (pts: Pt[]) => Pt; chip?: 'branch' | 'note' }
-type Pt = [number, number]
-const EDGE_STYLE: Record<EdgeLook, { stroke: string; width: number; dash?: string }> = {
-  idle: { stroke: 'var(--pf-edge-idle)', width: 1.5 },
-  traversed: { stroke: 'var(--pf-edge-traversed)', width: 1.5 },
-  active: { stroke: 'var(--pf-edge-active)', width: 2 },
-  taken: { stroke: 'var(--pf-edge-taken)', width: 2 },
-  'not-taken': { stroke: 'var(--pf-edge-not-reached)', width: 1.5, dash: '4 4' },
-}
-
-function arrow([x, y]: Pt, pos: Position, a = 8) {
-  const h = a * 0.55
-  switch (pos) {
-    case Position.Left: return `${x},${y} ${x - a},${y - h} ${x - a},${y + h}`
-    case Position.Right: return `${x},${y} ${x + a},${y - h} ${x + a},${y + h}`
-    case Position.Top: return `${x},${y} ${x - h},${y - a} ${x + h},${y - a}`
-    default: return `${x},${y} ${x - h},${y + a} ${x + h},${y + a}`
-  }
-}
-
-/** Polyline with 8px rounded corners (the smoothstep look, with routes we control). */
-function roundedPath(pts: Pt[], r = 8) {
-  let d = `M${pts[0][0]},${pts[0][1]}`
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], [x2, y2] = pts[i + 1]
-    const r1 = Math.min(r, Math.hypot(x1 - x0, y1 - y0) / 2), r2 = Math.min(r, Math.hypot(x2 - x1, y2 - y1) / 2)
-    d += ` L${x1 - Math.sign(x1 - x0) * r1},${y1 - Math.sign(y1 - y0) * r1} Q${x1},${y1} ${x1 + Math.sign(x2 - x1) * r2},${y1 + Math.sign(y2 - y1) * r2}`
-  }
-  const [lx, ly] = pts[pts.length - 1]
-  return `${d} L${lx},${ly}`
-}
-
-/** Point halfway along a polyline. */
-function midpoint(pts: Pt[]): Pt {
-  const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]))
-  let left = seg.reduce((a, b) => a + b, 0) / 2
-  for (let i = 0; i < seg.length; i++) {
-    if (left <= seg[i]) {
-      const f = seg[i] ? left / seg[i] : 0
-      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]
-    }
-    left -= seg[i]
-  }
-  return pts[pts.length - 1]
-}
-
-function routePoints(route: Route, s: Pt, tg: Pt): Pt[] {
-  if (route === 'row') return [s, tg]
-  if (route === 'wrap') {
-    const midY = (s[1] + tg[1]) / 2
-    return [s, [s[0], midY], [tg[0], midY], tg]
-  }
-  // detour: leave right, drop below the target row, come back under it and enter from below.
-  const out = s[0] + 12, below = tg[1] + 20
-  return [s, [out, s[1]], [out, below], [tg[0], below], tg]
-}
-
-function FlowEdge(p: EdgeProps<Edge<FlowEdgeData>>) {
-  const d = p.data!
-  const s = EDGE_STYLE[d.look]
-  const pts = routePoints(d.route, [p.sourceX, p.sourceY], [p.targetX, p.targetY])
-  const [mx, my] = midpoint(pts)
-  const lab = d.labelAt ? d.labelAt(pts) : [mx, my]
-  const taken = d.look === 'taken' || d.look === 'active'
-  return (
-    <>
-      <BaseEdge id={p.id} path={roundedPath(pts)} style={{ stroke: s.stroke, strokeWidth: s.width, strokeDasharray: s.dash }} />
-      <polygon points={arrow([p.targetX, p.targetY], p.targetPosition)} style={{ fill: s.stroke }} />
-      {d.look === 'active' && (
-        <rect x={mx - 5} y={my - 5} width={10} height={10} rx={1.5} style={{ fill: 'var(--pf-accent)', stroke: 'var(--pf-surface-canvas)', strokeWidth: 2 }} />
-      )}
-      {d.label && (
-        <EdgeLabelRenderer>
-          <div data-measure="edge-label"
-            className={`nodrag nopan absolute flex h-[18px] items-center gap-1 rounded-[var(--pf-radius-cell)] bg-canvas px-1.5 text-2xs whitespace-nowrap ${
-              d.chip === 'branch' ? (taken ? 'font-semibold text-signal' : 'text-ink-3') : 'text-ink-2'}`}
-            style={{ transform: `translate(-50%, -50%) translate(${lab[0]}px, ${lab[1]}px)`,
-              border: `1px ${d.look === 'not-taken' ? 'dashed' : 'solid'} ${d.chip === 'branch' ? s.stroke : 'var(--pf-border-subtle)'}` }}>
-            {d.chip === 'note' && <Info size={11} aria-hidden />}
-            {d.label}
-          </div>
-        </EdgeLabelRenderer>
-      )}
-    </>
-  )
+  const via = n.kind === 'decision'
+    ? R!.path.find((p) => p.nodeId !== n.id && PLAYBOOK.edges.find((e) => e.id === p.viaEdgeId)?.source === n.id)
+    : undefined
+  return nodeSummary(n, { result: R!.nodeResults[n.id], done: resolved(look) || look === 'pending', ai: CASE.cachedAi,
+    routedTo: via ? nodeById(via.nodeId).label : undefined })
 }
 
 /* ================= graph from the playbook + simulate() ================= */
 
-function buildGraph(): { nodes: Node<FlowData>[]; edges: Edge<FlowEdgeData>[] } {
+/** What the shared node draws, derived from the engine result and gated by the preview's case clock. */
+function nodeData(n: PlaybookNode, ports: Port[]): PlaybookFlowNode['data'] {
+  const look = nodeLook(n.id)
+  const r = R!.nodeResults[n.id]
+  const ai = CASE.cachedAi!
+  const done = resolved(look)
+  return {
+    pnode: n, ports, clipPorts: true, code: codeOf[n.id], look, summary: summary(n, look),
+    aiScore: n.kind === 'aiTriage' && done ? `${ai.label} ${ai.score.toFixed(2)}` : undefined,
+    verdict: n.kind === 'humanVerdict' && done && r.verdict ? cap(r.verdict) : undefined,
+    until: look === 'running' ? r.endMin! : undefined,
+    // Case time of the result: when it became known, never backdated to the control time.
+    resultAt: done && look !== 'not-reached' && r.endMin !== null ? Math.max(r.endMin, decider(n.id).at) : null,
+  }
+}
+
+function buildGraph(): { nodes: PlaybookFlowNode[]; edges: PlaybookFlowEdge[] } {
   const onPath = new Map(R!.path.filter((s) => s.viaEdgeId).map((s) => [s.viaEdgeId!, s.nodeId]))
   const lookOf = (e: Playbook['edges'][number]): EdgeLook => {
     const target = onPath.get(e.id)
@@ -503,13 +251,13 @@ function buildGraph(): { nodes: Node<FlowData>[]; edges: Edge<FlowEdgeData>[] } 
     notify: [side('t', 'target'), side('s', 'source')],
     lessons: [side('t', 'target'), { id: 'tt', type: 'target', position: Position.Top, style: { left: PORT_X.benign } }],
   }
-  const nodes: Node<FlowData>[] = PLAYBOOK.nodes.map((n) => ({
-    id: n.id, type: 'flow', position: { x: POS[n.id][0], y: POS[n.id][1] },
-    data: { pnode: n, ports: PORTS[n.id] }, selected: n.id === SELECT,
+  const nodes: PlaybookFlowNode[] = PLAYBOOK.nodes.map((n) => ({
+    id: n.id, type: 'playbook', position: { x: POS[n.id][0], y: POS[n.id][1] },
+    data: nodeData(n, PORTS[n.id]), selected: n.id === SELECT,
   }))
-  const edges: Edge<FlowEdgeData>[] = PLAYBOOK.edges.map((e) => {
+  const edges: PlaybookFlowEdge[] = PLAYBOOK.edges.map((e) => {
     const data: FlowEdgeData = { look: lookOf(e), route: 'row' }
-    const edge: Edge<FlowEdgeData> = { id: e.id, source: e.source, target: e.target, type: 'flow', data, sourceHandle: 's', targetHandle: 't' }
+    const edge: PlaybookFlowEdge = { id: e.id, source: e.source, target: e.target, type: 'playbook', data, sourceHandle: 's', targetHandle: 't' }
     if (e.source === 'urls' && e.target === 'ai') { edge.sourceHandle = 'sb'; edge.targetHandle = 'tt'; data.route = 'wrap' }
     if (e.source === 'ai' && e.target === 'verdict') Object.assign(data, { label: 'Advisory input', chip: 'note' })
     if (e.branch) {
@@ -536,7 +284,7 @@ function buildGraph(): { nodes: Node<FlowData>[]; edges: Edge<FlowEdgeData>[] } 
   return { nodes, edges }
 }
 
-/* ================= top bar (rule 1: one row, reserved widths) ================= */
+/* ================= top bar (rule 1: one row, reserved widths; frame and identity group are shared) ================= */
 
 function StateChip() {
   const S = {
@@ -552,56 +300,48 @@ function StateChip() {
   )
 }
 
-function FauxSelect({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return (
-    <span className={`inline-flex h-7 items-center justify-between gap-1 rounded-[var(--pf-radius-control)] border border-line-strong bg-raised px-2 text-xs text-ink ${className}`}>
-      {children}<ChevronDown size={13} className="shrink-0 text-ink-3" aria-hidden />
-    </span>
-  )
-}
-
 function TopBar() {
   const ai = CASE.cachedAi!
-  const provider = ai.provider === 'cached' ? 'Cached' : ai.provider === 'heuristic' ? 'Heuristic' : 'Claude Code'
+  const provider = providerName(ai)
   const pill = `AI · ${provider}${ai.model ? ` · ${ai.model}` : ''}`
   const scenario = CASE.scenarios.find((s) => s.id === SCENARIO)!
   return (
-    <header className="grid h-[var(--pf-topbar-h)] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-b border-line px-3">
-      {/* Left: identity · case · playbook · scenario */}
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="shrink-0 text-lg font-bold tracking-[-0.01em] [font-stretch:var(--pf-stretch-condensed)]">PhishFlow</span>
-        <span className="h-5 w-px shrink-0 bg-line" />
-        <span className="flex min-w-0 flex-1 flex-col leading-none" title={`${CASE.title} · ${PLAYBOOK_NAME}`}>
-          <span className="text-2xs text-ink-3">Case · {CASE.title}</span>
-          <span data-measure="playbook-name" className="mt-0.5 truncate text-sm font-semibold text-ink">{PLAYBOOK_NAME}</span>
-        </span>
-        <span title={scenario.label} className="shrink-0">
-          <FauxSelect className="w-[var(--pf-scenario-w)]"><span className="truncate">{scenario.id === 'assume-breach' ? 'Assume breach' : 'Historical'}</span></FauxSelect>
-        </span>
-      </div>
-      {/* Centre: replay controls · case clock · state chip */}
-      <div className="flex items-center gap-1.5">
-        {RUN === 'running' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Pause />Pause</Button>}
-        {RUN === 'paused' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Play />Resume</Button>}
-        {RUN === 'ready' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Play />Replay</Button>}
-        {RUN === 'complete' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><RotateCcw />Replay</Button>}
-        <Button size="sm" variant="secondary"><StepForward />Step</Button>
-        <Button size="sm" variant="ghost"><RotateCcw />Reset</Button>
-        <FauxSelect className="w-[56px]"><span className="font-mono">1×</span></FauxSelect>
-        <span data-measure="clock" className="w-[var(--pf-clock-w)] shrink-0 text-center font-mono text-lg font-medium text-signal">{t3(CLOCK)}</span>
-        <StateChip />
-      </div>
-      {/* Right, quieter: AI provenance · Compare · File menu */}
-      <div className="flex min-w-0 items-center justify-end gap-1">
-        <span title={`AI triage source: ${provider}${ai.model ? ` (${ai.model})` : ''}. Advisory only; a person decides.`}
-          className="flex h-7 max-w-[var(--pf-ai-pill-max-w)] min-w-0 items-center gap-1.5 rounded-[var(--pf-radius-control)] border border-line px-2 text-xs text-ink-2">
-          <span className="size-1.5 shrink-0 rounded-full bg-neutral" />
-          <span data-measure="ai-pill" className="truncate">{pill}</span>
-        </span>
-        <Button size="sm" variant="ghost" className="text-ink-2"><Columns2 />Compare</Button>
-        <Button size="sm" variant="ghost" className="text-ink-2" aria-haspopup="menu" title="Save, Load, Export SOP"><FileText />File<ChevronDown className="text-ink-3" /></Button>
-      </div>
-    </header>
+    <TopBarFrame
+      // Left: identity · case · playbook · scenario
+      left={
+        <TopBarIdentity caseTitle={CASE.title} name={PLAYBOOK_NAME} scenario={
+          <span title={scenario.label} className="shrink-0">
+            <FauxSelect className="w-[var(--pf-scenario-w)]"><span className="truncate">{scenarioShort(scenario.id, scenario.label)}</span></FauxSelect>
+          </span>
+        } />
+      }
+      // Centre: replay controls · case clock · state chip
+      centre={
+        <>
+          {RUN === 'running' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Pause />Pause</Button>}
+          {RUN === 'paused' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Play />Resume</Button>}
+          {RUN === 'ready' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Play />Replay</Button>}
+          {RUN === 'complete' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><RotateCcw />Replay</Button>}
+          <Button size="sm" variant="secondary"><StepForward />Step</Button>
+          <Button size="sm" variant="ghost"><RotateCcw />Reset</Button>
+          <FauxSelect className="w-[56px]"><span className="font-mono">1×</span></FauxSelect>
+          <span data-measure="clock" className="w-[var(--pf-clock-w)] shrink-0 text-center font-mono text-lg font-medium text-signal">{t3(CLOCK)}</span>
+          <StateChip />
+        </>
+      }
+      // Right, quieter: AI provenance · Compare · File menu
+      right={
+        <>
+          <span title={`AI triage source: ${provider}${ai.model ? ` (${ai.model})` : ''}. Advisory only; a person decides.`}
+            className="flex h-7 max-w-[var(--pf-ai-pill-max-w)] min-w-0 items-center gap-1.5 rounded-[var(--pf-radius-control)] border border-line px-2 text-xs text-ink-2">
+            <span className="size-1.5 shrink-0 rounded-full bg-neutral" />
+            <span data-measure="ai-pill" className="truncate">{pill}</span>
+          </span>
+          <Button size="sm" variant="ghost" className="text-ink-2"><Columns2 />Compare</Button>
+          <Button size="sm" variant="ghost" className="text-ink-2" aria-haspopup="menu" title="Save, Load, Export SOP"><FileText />File<ChevronDown className="text-ink-3" /></Button>
+        </>
+      }
+    />
   )
 }
 
@@ -666,7 +406,7 @@ function AttackStrip() {
     <div className="flex h-[var(--pf-strip-h)] shrink-0 items-stretch gap-px border-b border-line bg-line">
       <div className="flex w-[var(--pf-strip-label-w)] shrink-0 flex-col justify-center bg-shell px-3">
         <span className={`${bandLabel} text-ink-2`}>Attack chain</span>
-        <span className="text-xs text-ink-3">{SCENARIO === 'assume-breach' ? 'Assume breach' : 'Historical'}</span>
+        <span className="text-xs text-ink-3">{scenarioShort(SCENARIO, CASE.scenarios.find((s) => s.id === SCENARIO)!.label)}</span>
       </div>
       {CASE.attackChain.map((s) => {
         const look = stepLook(s)
@@ -693,60 +433,6 @@ function AttackStrip() {
   )
 }
 
-/* ================= palette ================= */
-
-const PHASE_ORDER: NistPhase[] = ['detection-analysis', 'containment-eradication-recovery', 'post-incident']
-const KINDS_BY_PHASE = PHASE_ORDER.map((ph) => ({ ph, kinds: Object.values(NODE_TYPES).filter((d) => d.phase === ph) }))
-
-function Palette() {
-  if (!PALETTE_OPEN) {
-    return (
-      <aside className="flex w-[var(--pf-palette-w-collapsed)] shrink-0 flex-col items-center gap-1 border-r border-line py-2">
-        <Button size="icon-sm" variant="ghost" aria-label="Expand step palette" className="text-ink-2"><PanelLeftOpen /></Button>
-        {KINDS_BY_PHASE.map(({ ph, kinds }) => (
-          <div key={ph} className="mt-2 flex w-full flex-col items-center gap-0.5 border-t pt-1.5" style={{ borderColor: `var(--pf-phase-${PHASE[ph].css}-line)` }}>
-            <span className="font-mono text-2xs font-semibold" style={{ color: `var(--pf-phase-${PHASE[ph].css})` }}>{PHASE[ph].code}</span>
-            {kinds.map((d) => {
-              const I = KIND_ICON[d.kind]
-              return <Button key={d.kind} size="icon-sm" variant="ghost" aria-label={d.title} title={d.title} className="text-ink-2"><I /></Button>
-            })}
-          </div>
-        ))}
-      </aside>
-    )
-  }
-  return (
-    <aside className="flex w-[var(--pf-palette-w)] shrink-0 flex-col border-r border-line">
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-line pr-1 pl-3">
-        <span className="text-sm font-semibold">Steps</span>
-        <Button size="icon-sm" variant="ghost" aria-label="Collapse step palette" className="text-ink-2"><PanelLeftClose /></Button>
-      </div>
-      <div className="flex flex-col gap-3 p-2">
-        {KINDS_BY_PHASE.map(({ ph, kinds }) => (
-          <section key={ph}>
-            <h3 className={`mb-1 flex h-[22px] items-center rounded-[var(--pf-radius-cell)] px-2 ${bandLabel}`}
-              style={{ background: `var(--pf-phase-${PHASE[ph].css}-wash)`, color: `var(--pf-phase-${PHASE[ph].css})`, borderBottom: `1px solid var(--pf-phase-${PHASE[ph].css}-line)` }}>
-              {PHASE[ph].short}
-            </h3>
-            <div className="flex flex-col gap-0.5">
-              {kinds.map((d) => {
-                const I = KIND_ICON[d.kind]
-                return (
-                  <div key={d.kind} className="flex h-8 items-center gap-2 rounded-[var(--pf-radius-control)] border border-line bg-raised px-2 text-sm hover:bg-hover">
-                    <I size={15} strokeWidth={1.75} className="text-ink-2" aria-hidden />
-                    <span className="text-ink">{d.title}</span>
-                    <span className="ml-auto font-mono text-2xs text-ink-3">{d.defaultDurationMin}m</span>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        ))}
-        <p className="px-1 text-xs text-ink-3">Drag a step onto the canvas.</p>
-      </div>
-    </aside>
-  )
-}
 
 /* ================= inspector (rule 6: follows the selected node's job) ================= */
 
@@ -1123,10 +809,6 @@ function Timeline() {
 
 /* ================= page ================= */
 
-const nodeTypes = { flow: FlowNode }
-const edgeTypes = { flow: FlowEdge }
-const MINIMAP_W = 120
-
 export function LayoutPreview() {
   if (!R) return <pre className="p-6 text-missed">{JSON.stringify((SIM as Exclude<typeof SIM, ReplayResult>).issues, null, 2)}</pre>
   const { nodes, edges } = buildGraph()
@@ -1140,21 +822,15 @@ export function LayoutPreview() {
       <TopBar />
       <AttackStrip />
       <div className="flex min-h-0 flex-1">
-        <Palette />
+        <Palette open={PALETTE_OPEN} />
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1">
-            <ReactFlow
+            <ReactFlow<PlaybookFlowNode, PlaybookFlowEdge>
               defaultNodes={nodes} defaultEdges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
-              defaultViewport={{ x, y: 16, zoom: 1 }} minZoom={0.85} maxZoom={1.5}
+              defaultViewport={{ x, y: 16, zoom: 1 }} minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM}
               nodesConnectable={false} attributionPosition="top-right" panOnScroll
             >
-              <Background variant={BackgroundVariant.Dots} gap={16} size={1.25} />
-              <Controls orientation="horizontal" showInteractive={false} />
-              {showMinimap && (
-                <MiniMap pannable zoomable nodeBorderRadius={2} style={{ width: MINIMAP_W, height: 72 }}
-                  nodeColor={(n) => getComputedStyle(document.documentElement).getPropertyValue(lineFor(nodeLook(n.id)).slice(4, -1)).trim()}
-                  nodeStrokeColor="transparent" />
-              )}
+              <CanvasChrome showMinimap={showMinimap} lookOf={(n: Node) => nodeLook(n.id)} />
             </ReactFlow>
           </div>
           <Timeline />

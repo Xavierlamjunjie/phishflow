@@ -152,7 +152,7 @@
   --pf-node-gap-y: 56px;            /* row gutter carrying the wrap edge */
   --pf-node-gap-y-branch: 64px;     /* gutter under the Decision row: branch routes + chips */
   --pf-zoom-demo: 1;                /* demo states run at 1.0: 11px stays 11px */
-  --pf-zoom-min: 0.85;              /* fit-to-view never goes below this */
+  --pf-zoom-min: 1;                 /* R21: the canvas never zooms below 1; pan instead of shrinking */
 
   /* ---------- Radii (square-cut matrix cells) ---------- */
   --pf-radius-cell: 2px;      /* technique cells, chips, handles' squares */
