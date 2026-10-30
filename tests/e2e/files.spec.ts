@@ -112,7 +112,8 @@ test('With the bridge not running, the pill says offline and Live AI hints at th
   await page.getByTestId('replay-primary').click()
   await expect(page.getByTestId('state-chip')).toHaveText('Running')
   await pill(page).hover()
-  await expect(page.getByTestId('ai-pill-tooltip').first()).toContainText('Bridge unreachable, using cached')
+  // I2: offline at the last health check, so no request is sent; the tooltip says so (M9).
+  await expect(page.getByTestId('ai-pill-tooltip').first()).toContainText('Last result: Bridge offline at the last check, used cached')
 })
 
 test('A connected bridge (mocked) shows Claude Code connected, and replays ask it once (R28)', async ({ page }) => {
