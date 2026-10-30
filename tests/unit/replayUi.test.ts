@@ -122,3 +122,22 @@ describe('M6: one replayEnd for the store and the facts', () => {
     expect('lastEventOf' in facts).toBe(false)
   })
 })
+
+describe('M7: timeline rows are keyed by event order, not list index', () => {
+  it('keys are unique, and a row keeps its key as the clock adds rows', () => {
+    const p = PB()
+    const R = simulate(p, CASE, 'assume-breach', AI)
+    if (!R.ok) throw new Error('sim failed')
+    const at = (c: number) => timelineRows(p, replayFacts(CASE, R, c), AI, nodeCodes(p.nodes))
+    const early = at(105), late = at(120)
+    expect(new Set(late.map((r) => r.key)).size).toBe(late.length)
+    for (const r of early) {
+      const same = late.find((x) => x.tMin === r.tMin && x.text === r.text && x.lane === r.lane)
+      if (same) expect(same.key).toBe(r.key)
+    }
+    // The containment control row and its result row are distinct rows with distinct keys.
+    const contain = late.filter((r) => r.nodeId === 'contain')
+    expect(contain).toHaveLength(2)
+    expect(contain[0].key).not.toBe(contain[1].key)
+  })
+})

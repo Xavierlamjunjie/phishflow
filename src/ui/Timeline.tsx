@@ -13,6 +13,8 @@ import { Glyph, PHASE, STATUS, bandLabel, t, t3 } from '@/ui/vocab'
 export type TimelineRow = {
   tMin: number; lane: 'attack' | NistPhase | 'now'; text: string; code: string
   status: NodeStatus | 'pending' | 'applied' | null; nodeId?: string; order: number
+  /** M7: React key from the engine event order (stable as rows arrive), never the list index. */
+  key: string
 }
 
 /** Timeline rows up to the facts' clock, in case-clock order (defence before attack at equal times). */
@@ -21,7 +23,7 @@ export function timelineRows(playbook: Playbook, F: ReplayFacts, ai: TriageResul
   const nodeById = (id: string) => playbook.nodes.find((n) => n.id === id)
   const summary = (n: PlaybookNode, look: Parameters<typeof summaryFor>[4]) => summaryFor(playbook, R, ai, n, look)
   const stopEvent = F.stopEvent
-  const rows: TimelineRow[] = []
+  const rows: Array<Omit<TimelineRow, 'key'>> = []
   R.events.forEach((e: TimelineEvent, i) => {
     if (e.side === 'attack') {
       const step = F.stepById(e.stepId!)
@@ -62,6 +64,7 @@ export function timelineRows(playbook: Playbook, F: ReplayFacts, ai: TriageResul
     rows.push({ tMin: e.tMin, lane: phase, nodeId: n.id, code: codeOf[n.id], status: r.status, order: i * 3, text })
   })
   return rows.filter((r) => F.shown(r.tMin)).sort((a, b) => a.tMin - b.tMin || a.order - b.order)
+    .map((r) => ({ ...r, key: `e${r.order}` }))
 }
 
 function Lane({ lane }: { lane: TimelineRow['lane'] }) {
@@ -128,10 +131,10 @@ export function Timeline({ rows: all, running, clock, run, selectedNodeId, onSel
       </header>
       {open && (
         <ol ref={list} className={`min-h-0 flex-1 ${scroll ? 'overflow-y-auto' : 'overflow-hidden'}`}>
-          {visible.map((r, i) => {
+          {visible.map((r) => {
             const pick = onSelect && r.nodeId ? () => onSelect(r.nodeId!) : undefined
             return (
-              <li key={i} data-testid={scroll ? 'timeline-row' : undefined} data-node={scroll ? r.nodeId : undefined}
+              <li key={r.key} data-testid={scroll ? 'timeline-row' : undefined} data-node={scroll ? r.nodeId : undefined}
                 className={`${GRID_ROW} border-b border-line/60${pick ? ' cursor-pointer hover:bg-hover' : ''}`}
                 style={r.nodeId && r.nodeId === selectedNodeId ? { background: 'var(--pf-accent-wash)' } : undefined}
                 {...(pick ? {
