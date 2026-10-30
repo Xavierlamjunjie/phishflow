@@ -82,6 +82,11 @@ describe('R28: the live AI result is cached per case and mode', () => {
     expect(S().aiCache).toBeNull()
     const up = vi.fn(async () => ok(liveBody))
     vi.stubGlobal('fetch', up)
+    // I2: the failure degraded Live AI; it is asked again once the bridge passes a health check and Live AI is
+    // switched off and on.
+    S().setBridge({ up: true, detail: 'Claude Code 2.1.0 connected' })
+    S().setAiMode('offline')
+    S().setAiMode('live')
     await S().runReplay()
     expect(up).toHaveBeenCalledTimes(1)
     expect(S().replay.ai?.triage.provider).toBe('claude-code')

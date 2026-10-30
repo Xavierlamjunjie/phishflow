@@ -1,7 +1,7 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { NODE_TYPES } from '../domain/nodeTypes'
 import { simulate, type ReplayOutput } from '../domain/replay'
-import { resolveTriage, type AiMode, type ResolvedTriage } from '../ai/provider'
+import { fallbackTriage, resolveTriage, type AiMode, type ResolvedTriage } from '../ai/provider'
 import type { CaseFile, NodeKind, Playbook, PlaybookEdge, PlaybookNode, Verdict } from '../domain/types'
 import caseJson from '../cases/podesta-2016.json'
 import improvedJson from '../playbooks/improved-credential-phish.json'
@@ -90,6 +90,15 @@ export interface AppState {
   loadSeq: number;
   /** The last ResolvedTriage.reason (replay or Compare), for the status pill's tooltip. */
   lastAiReason: string | null;
+  /** The last resolved AI result (replay or Compare): the pill's tooltip names its source and any fallback (M9). */
+  lastAi: ResolvedTriage | null;
+  /**
+   * I2: set after a live request timed out or failed. Until it clears, Live AI replays use the fallback without
+   * asking the bridge. It clears once a health check has passed AND Live AI has been switched off and on again.
+   */
+  aiDegraded: { healthPassed: boolean; retoggled: boolean } | null;
+  /** I7: the last replay that failed with an error (the editor shows it as a toast). seq tells repeats apart. */
+  replayError: { message: string; seq: number } | null;
   replay: ReplayState;
   compareOpen: boolean;
   /** Snapshot history of `playbook` for undo/redo (max HISTORY_MAX entries each way). */
@@ -101,8 +110,13 @@ export interface AppState {
   /** Replace the playbook with a loaded file: undoable, clears the selection and the replay. */
   loadPlaybook(p: Playbook): void;
   setBridge(b: { up: boolean; detail: string }): void;
-  /** The AI triage for the current case and mode, through the R28 cache. */
+  /**
+   * The AI triage for the current case and mode, through the R28 cache. One request per case and mode is in
+   * flight at a time: Replay and Compare (and a StrictMode double effect) share it (M4).
+   */
   resolveAi(): Promise<ResolvedTriage>;
+  /** Abort the in-flight live AI request; the waiting replay runs with the fallback. */
+  cancelAi(): void;
   addNode(kind: NodeKind, position: XY): void;
   updateNode(id: string, patch: Partial<Omit<PlaybookNode, 'id' | 'kind'>>): void; removeNodes(ids: string[]): void;
   /** Delete a selection: these nodes, their edges and these edges, as one undoable edit. */
@@ -179,6 +193,11 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
 
   /** Bumped whenever Live AI is switched, so a request started before the switch never fills the cache after it. */
   let aiGen = 0
+  /** M4: the one AI request in flight, keyed by case and mode (and the Live AI generation). */
+  let inflight: { key: string; gen: number; promise: Promise<ResolvedTriage>; ctrl: AbortController } | null = null
+  let errorSeq = 0
+  /** I2: degraded clears once both a passing health check and an off/on toggle of Live AI have happened. */
+  const settleDegraded = (d: AppState['aiDegraded']) => (d && d.healthPassed && d.retoggled ? null : d)
 
   return {
     playbook: loadAutosave() ?? IMPROVED_PLAYBOOK,
@@ -191,6 +210,9 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     aiCache: null,
     loadSeq: 0,
     lastAiReason: null,
+    lastAi: null,
+    aiDegraded: null,
+    replayError: null,
     replay: IDLE_REPLAY,
     compareOpen: false,
     history: { past: [], future: [] },
@@ -214,25 +236,51 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       })
     },
 
-    setBridge: (b) => set({ bridge: { up: b.up, detail: b.detail, checked: true } }),
+    setBridge: (b) => {
+      const d = get().aiDegraded
+      set({ bridge: { up: b.up, detail: b.detail, checked: true },
+        ...(d && b.up ? { aiDegraded: settleDegraded({ ...d, healthPassed: true }) } : {}) })
+    },
 
-    resolveAi: async () => {
-      const { caseFile, aiMode, aiCache } = get()
+    resolveAi: () => {
+      const { caseFile, aiMode, aiCache, bridge, aiDegraded } = get()
       const key = aiCacheKey(caseFile.id, aiMode)
+      const done = (result: ResolvedTriage) => { set({ lastAiReason: result.reason, lastAi: result }); return result }
       if (aiMode === 'live' && aiCache?.key === key) {
-        const reused = { ...aiCache.result, reason: `${aiCache.result.reason}, reused from the first live replay` }
-        set({ lastAiReason: reused.reason })
-        return reused
+        return Promise.resolve(done({ ...aiCache.result, reason: `${aiCache.result.reason}, reused from the first live replay` }))
+      }
+      if (inflight && inflight.key === key && inflight.gen === aiGen) return inflight.promise
+      // I2: no request when the last health check said the bridge is down, or after a failure this session.
+      if (aiMode === 'live' && bridge.checked && !bridge.up) {
+        return Promise.resolve(done(fallbackTriage(caseFile, `${bridge.detail} at the last check`, 'offline')))
+      }
+      if (aiMode === 'live' && aiDegraded) {
+        return Promise.resolve(done(fallbackTriage(caseFile, 'Live AI degraded after an earlier failure', 'degraded')))
       }
       const gen = aiGen
-      const result = await resolveTriage(caseFile, aiMode)
-      // Only a real Claude Code answer is worth keeping: a fallback should be retried once the bridge is back.
-      if (aiMode === 'live' && result.triage.provider === 'claude-code' && gen === aiGen && get().caseFile.id === caseFile.id) {
-        set({ aiCache: { key, result } })
-      }
-      if (gen === aiGen) set({ lastAiReason: result.reason })
-      return result
+      const ctrl = new AbortController()
+      const promise = (async () => {
+        const result = await resolveTriage(caseFile, aiMode, { signal: ctrl.signal })
+        if (gen === aiGen) {
+          // Only a real Claude Code answer is worth keeping: a fallback should be retried once the bridge is back.
+          if (aiMode === 'live' && result.triage.provider === 'claude-code' && get().caseFile.id === caseFile.id) {
+            set({ aiCache: { key, result } })
+          }
+          // A timeout or an error degrades Live AI for the session (a cancel does not).
+          if (aiMode === 'live' && (result.fallback === 'timeout' || result.fallback === 'error')) {
+            set({ aiDegraded: { healthPassed: false, retoggled: false } })
+          }
+          done(result)
+        }
+        return result
+      })()
+      const mine = { key, gen, promise, ctrl }
+      inflight = mine
+      promise.then(() => { if (inflight === mine) inflight = null }, () => { if (inflight === mine) inflight = null })
+      return promise
     },
+
+    cancelAi: () => { inflight?.ctrl.abort() },
 
     addNode: (kind, position) => {
       const def = NODE_TYPES[kind]
@@ -342,7 +390,13 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       const s = get()
       if (m === s.aiMode) return
       aiGen++
-      set({ aiMode: m, aiCache: null, replay: { ...cleared(s.replay), ai: null } })
+      // A request from the old mode is no longer wanted.
+      inflight?.ctrl.abort()
+      inflight = null
+      const d = s.aiDegraded
+      set({ aiMode: m, aiCache: null, replay: { ...cleared(s.replay), ai: null },
+        // Switching Live AI on again is half of what clears a degraded bridge (the other half: a passing health check).
+        ...(d && m === 'live' ? { aiDegraded: settleDegraded({ ...d, retoggled: true }) } : {}) })
     },
 
     runReplay: async (opts) => {
@@ -351,21 +405,26 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       const { playbook, caseFile, scenarioId, aiMode } = start
       const gen = aiGen
       set({ replay: { ...start.replay, resolving: true, playing: false } })
-      const ai = await get().resolveAi()
-      const now = get()
-      // The graph, scenario or AI mode changed while the AI resolved: this result would be stale. A move only
-      // (R24) is not a change; simulate the current playbook so the result matches what is on screen.
-      if (!sameGraph(now.playbook, playbook) || now.scenarioId !== scenarioId || now.aiMode !== aiMode || gen !== aiGen) {
-        set({ replay: { ...now.replay, resolving: false } })
-        return
+      // I7: whatever happens, resolving clears and nothing rejects; an error is reported for a toast.
+      try {
+        const ai = await get().resolveAi()
+        const now = get()
+        // The graph, scenario or AI mode changed while the AI resolved: this result would be stale. A move only
+        // (R24) is not a change; simulate the current playbook so the result matches what is on screen.
+        if (!sameGraph(now.playbook, playbook) || now.scenarioId !== scenarioId || now.aiMode !== aiMode || gen !== aiGen) return
+        const output = simulate(now.playbook, caseFile, scenarioId, ai.triage)
+        set({
+          replay: { ...now.replay, output, ai, resolving: false,
+            clockMin: output.ok ? 0 : CLOCK_READY, playing: output.ok && opts?.play !== false },
+          // DESIGN.md: the step palette is collapsed during replay, so the canvas has the room.
+          ...(output.ok ? { paletteOpen: false } : {}),
+        })
+      } catch (e) {
+        set({ replayError: { message: e instanceof Error ? e.message : String(e), seq: ++errorSeq } })
+      } finally {
+        const r = get().replay
+        if (r.resolving) set({ replay: { ...r, resolving: false, playing: false } })
       }
-      const output = simulate(now.playbook, caseFile, scenarioId, ai.triage)
-      set({
-        replay: { ...now.replay, output, ai, resolving: false,
-          clockMin: output.ok ? 0 : CLOCK_READY, playing: output.ok && opts?.play !== false },
-        // DESIGN.md: the step palette is collapsed during replay, so the canvas has the room.
-        ...(output.ok ? { paletteOpen: false } : {}),
-      })
     },
 
     play: () => {

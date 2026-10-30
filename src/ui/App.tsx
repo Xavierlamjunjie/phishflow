@@ -97,6 +97,15 @@ function useIssueToasts() {
   }, [output])
 }
 
+/** I7: a replay that failed with an error says so in a toast (the store never lets runReplay reject). */
+function useReplayErrorToasts() {
+  const error = useAppStore((s) => s.replayError)
+  useEffect(() => {
+    if (!error) return
+    toast.error("The replay stopped with an error", { id: 'replay-error', duration: 10_000, description: error.message })
+  }, [error])
+}
+
 /** The inspector bound to the store: the selected node, edited through updateNode, gated by the replay clock. */
 function EditorInspector() {
   const playbook = useAppStore((s) => s.playbook)
@@ -145,6 +154,7 @@ function Editor() {
   useFlushOnHide()
   useReplayDriver()
   useIssueToasts()
+  useReplayErrorToasts()
   useBridgePolling()
   const compareOpen = useAppStore((s) => s.compareOpen)
   const paletteOpen = useAppStore((s) => s.paletteOpen)

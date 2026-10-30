@@ -44,7 +44,7 @@ function MonoTimes({ text }: { text: string }) {
 
 const COUNTED: NodeStatus[] = ['caught', 'too-late', 'missed', 'not-reached']
 
-function Entry({ caseFile, entry, onCanvas, onOpen }: { caseFile: CaseFile; entry: CompareEntry; onCanvas: boolean; onOpen: () => void }) {
+function Entry({ caseFile, entry, ai, onCanvas, onOpen }: { caseFile: CaseFile; entry: CompareEntry; ai: TriageResult; onCanvas: boolean; onOpen: () => void }) {
   const { playbook, result: r } = entry
   if (!r) return null
   const stopped = r.outcome.kind === 'stopped'
@@ -72,6 +72,10 @@ function Entry({ caseFile, entry, onCanvas, onOpen }: { caseFile: CaseFile; entr
           <dd className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
             <span className="text-ink" title={d.step.label}>{stepShort(d.step)}</span>
             <span className="font-mono text-2xs whitespace-nowrap text-ink-2">{d.step.attackId} · {t(d.at)}</span>
+          </dd>
+          <dt className={`${bandLabel} pt-px text-ink-3`}>AI</dt>
+          <dd data-testid="compare-ai" className="text-ink-2">
+            {providerName(ai)}{ai.model ? <> · <span className="font-mono text-2xs">{ai.model}</span></> : null} · <span className="font-mono text-2xs">{ai.label} {ai.score.toFixed(2)}</span>
           </dd>
           <dt className={`${bandLabel} pt-px text-ink-3`}>Steps</dt>
           <dd className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -139,7 +143,7 @@ export function ComparePanel() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {entries
           ? entries.map((e) => (
-              <Entry key={e.playbook.id} caseFile={caseFile} entry={e} onCanvas={sameGraph(e.playbook, current) || e.playbook === current}
+              <Entry key={e.playbook.id} caseFile={caseFile} entry={e} ai={ai!} onCanvas={sameGraph(e.playbook, current) || e.playbook === current}
                 onOpen={() => open(e.playbook)} />
             ))
           : <p className="px-4 py-3 text-xs text-ink-3">Resolving the AI triage…</p>}

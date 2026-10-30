@@ -3,7 +3,7 @@
 // without handlers. The editor's right group adds the Live AI switch, the bridge status pill and the File menu.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { ChevronDown, Columns2, FileDown, FileText, FolderOpen, Pause, Play, RotateCcw, StepForward } from 'lucide-react'
+import { ChevronDown, Columns2, FileDown, FileText, FolderOpen, Loader, Pause, Play, RotateCcw, StepForward, X } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/components/ui/tool
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/ui/select'
 import { Switch } from '@/ui/components/ui/switch'
 import type { TriageResult } from '@/domain/types'
+import type { ResolvedTriage } from '@/ai/provider'
 import { runStateOf, useAppStore, type BridgeStatus, type Speed } from '@/state/store'
 import type { RunState } from '@/ui/replayFacts'
 import { bandLabel, cap, providerName, scenarioShort, t3 } from '@/ui/vocab'
@@ -106,8 +107,10 @@ function ScenarioSelect() {
 
 /* ---------- centre group: replay controls · case clock · state chip ---------- */
 
-export function StateChip({ run }: { run: RunState }) {
+/** The chip's states: the run state, or 'asking' while the live AI triage is being resolved (I2). */
+export function StateChip({ run }: { run: RunState | 'asking' }) {
   const S = {
+    asking: { label: 'Asking AI…', cls: 'border-running text-running', dot: 'bg-running' },
     ready: { label: 'Ready', cls: 'border-line-strong text-ink-2', dot: 'bg-ink-3' },
     running: { label: 'Running', cls: 'border-running text-running', dot: 'bg-running' },
     paused: { label: 'Paused', cls: 'border-line-strong text-ink', dot: 'bg-ink' },
@@ -146,25 +149,31 @@ export interface ReplayControlsProps {
   onStep?: () => void
   onReset?: () => void
   onSpeed?: (s: Speed) => void
-  /** The AI triage is resolving: Replay and Step wait for it. */
+  /** The AI triage is resolving: Replay and Step wait for it ("Asking…", chip "Asking AI…"). */
   busy?: boolean
+  /** While busy: stop waiting for the AI and run with the fallback. Takes the Step button's place. */
+  onCancel?: () => void
 }
 
-export function ReplayControls({ run, clock, speed, onPrimary, onStep, onReset, onSpeed, busy }: ReplayControlsProps) {
+export function ReplayControls({ run, clock, speed, onPrimary, onStep, onReset, onSpeed, busy, onCancel }: ReplayControlsProps) {
   const live = onPrimary !== undefined
-  const label = run === 'running' ? 'Pause' : run === 'paused' ? 'Resume' : 'Replay'
-  const Icon = run === 'running' ? Pause : run === 'complete' ? RotateCcw : Play
+  const label = busy ? 'Asking…' : run === 'running' ? 'Pause' : run === 'paused' ? 'Resume' : 'Replay'
+  const Icon = busy ? Loader : run === 'running' ? Pause : run === 'complete' ? RotateCcw : Play
   return (
     <>
       <Button size="sm" className="w-[var(--pf-replay-btn-w)]" onClick={onPrimary} disabled={busy}
         {...(live ? { 'data-testid': 'replay-primary' } : {})}><Icon />{label}</Button>
-      <Button size="sm" variant="secondary" onClick={onStep} disabled={live && (busy || run === 'complete')}
-        {...(live ? { title: 'Step to the next event' } : {})}><StepForward />Step</Button>
+      {/* The editor's Step and Cancel share one fixed width, so the swap never shifts the row. */}
+      {busy && onCancel
+        ? <Button size="sm" variant="secondary" className="w-[76px]" onClick={onCancel} data-testid="cancel-ai"
+            title="Stop waiting for Claude Code and replay with the fallback"><X />Cancel</Button>
+        : <Button size="sm" variant="secondary" className={live ? 'w-[76px]' : undefined} onClick={onStep} disabled={live && (busy || run === 'complete')}
+            {...(live ? { title: 'Step to the next event' } : {})}><StepForward />Step</Button>}
       <Button size="sm" variant="ghost" onClick={onReset} disabled={live && run === 'ready'}
         {...(live ? { title: 'Back to the start' } : {})}><RotateCcw />Reset</Button>
       {onSpeed ? <SpeedSelect speed={speed} onSpeed={onSpeed} /> : <FauxSelect className="w-[56px]"><span className="font-mono">{`${speed}×`}</span></FauxSelect>}
       <span data-measure="clock" data-testid="case-clock" className="w-[var(--pf-clock-w)] shrink-0 text-center font-mono text-lg font-medium text-signal">{t3(clock)}</span>
-      <StateChip run={run} />
+      <StateChip run={busy ? 'asking' : run} />
     </>
   )
 }
@@ -197,7 +206,7 @@ function EditorReplayControls() {
   // Re-render once per case minute, not once per animation frame.
   const clock = useAppStore((s) => Math.floor(s.replay.clockMin))
   const run = runStateOf({ output, playing, clockMin: clock })
-  const { runReplay, play, pause, step, reset, setSpeed } = useAppStore.getState()
+  const { runReplay, play, pause, step, reset, setSpeed, cancelAi } = useAppStore.getState()
   const ok = output?.ok === true
   const onPrimary = () => {
     if (run === 'running') pause()
@@ -208,7 +217,7 @@ function EditorReplayControls() {
   const onStep = () => (ok ? step() : void runReplay({ play: false }))
   return (
     <ReplayControls run={run} clock={ok ? clock : -1} speed={speed} busy={resolving}
-      onPrimary={onPrimary} onStep={onStep} onReset={reset} onSpeed={setSpeed} />
+      onPrimary={onPrimary} onStep={onStep} onReset={reset} onSpeed={setSpeed} onCancel={cancelAi} />
   )
 }
 
@@ -220,9 +229,14 @@ export interface BridgePillText { text: string; connected: boolean; uses: string
  * The status pill's words. Connected: "Claude Code connected". Down: "Bridge offline · cached" (or heuristic,
  * for a case with no cached result). `uses` says where the next replay's triage comes from.
  */
-export function bridgePillText(bridge: BridgeStatus, live: boolean, hasCache: boolean): BridgePillText {
+export function bridgePillText(bridge: BridgeStatus, live: boolean, hasCache: boolean, degraded = false): BridgePillText {
   const fb = hasCache ? 'cached' : 'heuristic'
   const offlineUse = hasCache ? 'the cached result' : 'the heuristic score'
+  // I2: after a failed live request, Live AI uses the fallback until the bridge passes a check and it is re-toggled.
+  if (live && degraded) {
+    return { text: `Live AI degraded · ${fb}`, connected: false,
+      uses: `${offlineUse} until a health check passes and Live AI is switched off and on` }
+  }
   if (!bridge.checked) return { text: 'Checking bridge…', connected: false, uses: live ? 'Claude Code if the bridge answers' : offlineUse }
   if (bridge.up) return { text: 'Claude Code connected', connected: true, uses: live ? 'Claude Code, live' : `${offlineUse} (Live AI is off)` }
   const text = bridge.detail.startsWith('Bridge up') ? `Claude Code not found · ${fb}` : `Bridge offline · ${fb}`
@@ -234,12 +248,32 @@ export function bridgePillText(bridge: BridgeStatus, live: boolean, hasCache: bo
  * offline or checking: a hollow neutral ring, so the state never rests on colour alone and never uses amber or
  * green (warm means outcome). The tooltip names the bridge state, what the replay uses and the last resolve reason.
  */
+/**
+ * M9: what the last AI result was, in the person's words: the live answer, or which fallback was used and why
+ * ("Claude Code answered late, used cached"). Null before any result.
+ */
+export function aiResultText(r: ResolvedTriage | null): string | null {
+  if (!r) return null
+  const used = `used ${r.triage.provider === 'cached' ? 'cached' : 'the heuristic'}`
+  switch (r.fallback) {
+    case 'timeout': return `Claude Code answered late, ${used}`
+    case 'error': return `The bridge failed, ${used}`
+    case 'offline': return `Bridge offline at the last check, ${used}`
+    case 'degraded': return `Live AI degraded after an earlier failure, ${used}`
+    case 'cancelled': return `Cancelled while waiting, ${used}`
+    default: return r.triage.provider === 'claude-code' ? `Claude Code answered${r.triage.model ? ` (${r.triage.model})` : ''}` : `${providerName(r.triage)} result`
+  }
+}
+
 function BridgePill() {
   const bridge = useAppStore((s) => s.bridge)
   const live = useAppStore((s) => s.aiMode === 'live')
   const hasCache = useAppStore((s) => s.caseFile.cachedAi !== undefined)
   const reason = useAppStore((s) => s.lastAiReason)
-  const p = bridgePillText(bridge, live, hasCache)
+  const last = useAppStore((s) => s.lastAi)
+  const degraded = useAppStore((s) => s.aiDegraded !== null)
+  const p = bridgePillText(bridge, live, hasCache, degraded)
+  const summary = aiResultText(last)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -253,7 +287,8 @@ function BridgePill() {
         <span className="flex flex-col gap-1">
           <span className="font-semibold text-ink">{bridge.checked ? bridge.detail : 'Checking the local bridge'}</span>
           <span>Replay uses {p.uses}.</span>
-          <span>Last result: {reason ?? 'none yet. Press Replay.'}</span>
+          <span>Last result: {summary ? `${summary}.` : 'none yet. Press Replay.'}</span>
+          {reason && <span className="text-ink-3">{reason}</span>}
           <span className="text-ink-3">AI triage is advisory only; a person decides.</span>
         </span>
       </TooltipContent>
@@ -265,12 +300,15 @@ function LiveAiSwitch() {
   const aiMode = useAppStore((s) => s.aiMode)
   const bridge = useAppStore((s) => s.bridge)
   const hasCache = useAppStore((s) => s.caseFile.cachedAi !== undefined)
+  const degraded = useAppStore((s) => s.aiDegraded !== null)
   const down = bridge.checked && !bridge.up
   const fb = hasCache ? 'the cached result' : 'the heuristic score'
   // The switch stays usable with the bridge down; it says it will fall back instead.
-  const hint = down
-    ? `The bridge is offline, so a Live AI replay falls back to ${fb}. Start the bridge to ask Claude Code.`
-    : 'Ask Claude Code through the local bridge when the replay runs. Falls back to the cached result, then the heuristic.'
+  const hint = degraded && aiMode === 'live'
+    ? `A live request failed, so Live AI uses ${fb} for now. Once the bridge passes a health check, switch Live AI off and on to ask Claude Code again.`
+    : down
+      ? `The bridge is offline, so a Live AI replay falls back to ${fb}. Start the bridge to ask Claude Code.`
+      : 'Ask Claude Code through the local bridge when the replay runs. Falls back to the cached result, then the heuristic.'
   const onChange = (v: boolean) => {
     useAppStore.getState().setAiMode(v ? 'live' : 'offline')
     if (!v) return
