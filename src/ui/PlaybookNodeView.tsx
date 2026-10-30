@@ -2,7 +2,7 @@
 // Purely presentational: the caller derives the look, summary and revealed values and passes them as data.
 import type { CSSProperties } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { Hourglass, Info, Timer, UserRoundCheck } from 'lucide-react'
+import { CircleAlert, Hourglass, Info, Timer, UserRoundCheck } from 'lucide-react'
 import { NODE_TYPES } from '@/domain/nodeTypes'
 import { effectiveDuration } from '@/domain/evaluators'
 import type { NodeStatus, PlaybookNode } from '@/domain/types'
@@ -46,7 +46,19 @@ export function lineFor(look: NodeLook) {
   return `var(--pf-status-${STATUS[look].css}-line)`
 }
 
-export function NodeFooter({ look, until, resultAt }: { look: NodeLook; until?: number; resultAt?: number | null }) {
+export function NodeFooter({ look, until, resultAt, flagged }: { look: NodeLook; until?: number; resultAt?: number | null; flagged?: boolean }) {
+  if (flagged) {
+    // M8: a graph issue stopped the replay at this step. The ring is not the only signal: the footer says so in
+    // words with an icon, in the invalid-field treatment (missed line and ink, no result wash).
+    return (
+      <div data-testid="node-footer" className="pf-footer flex h-[24px] shrink-0 items-center gap-1.5 border-t border-missed-line px-2 text-missed">
+        <span data-testid="graph-issue" className="flex items-center gap-1.5">
+          <CircleAlert size={13} strokeWidth={2} className="shrink-0" aria-hidden />
+          <span className={`${bandLabel} font-bold`}>Graph issue</span>
+        </span>
+      </div>
+    )
+  }
   if (look === 'running') {
     return (
       <div data-testid="node-footer" className="pf-footer flex h-[24px] shrink-0 items-center gap-1.5 border-t border-running bg-running-wash px-2 text-running">
@@ -133,7 +145,7 @@ export function PlaybookNodeView({ data, selected }: NodeProps<PlaybookFlowNode>
           </div>
         )}
       </div>
-      <NodeFooter look={look} until={data.until} resultAt={data.resultAt} />
+      <NodeFooter look={look} until={data.until} resultAt={data.resultAt} flagged={data.flagged} />
       {data.clipPorts && ports}
     </div>
   )

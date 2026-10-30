@@ -95,6 +95,8 @@ test('a cycle stops the replay with a toast that names it, and no banner', async
   // The cycle's steps are highlighted on the canvas.
   await expect(node(page, 'intake').locator('[data-flagged]')).toHaveCount(1)
   await expect(node(page, 'lessons').locator('[data-flagged]')).toHaveCount(1)
+  // M8: not by colour alone; the footer says "Graph issue" with an icon.
+  await expect(footer(page, 'lessons')).toHaveText(/graph issue/i)
   await page.waitForTimeout(1500)
   await expect(banner(page)).toHaveCount(0)
   await expect(page.getByTestId('state-chip')).toHaveText('Ready')
