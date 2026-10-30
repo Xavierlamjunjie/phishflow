@@ -387,9 +387,15 @@ function VerdictEvidence({ c, title }: { c: RCtx; title: string }) {
   const C = open ? ChevronDown : ChevronRight
   const bodyId = useId()
   if (items.length === 0) {
+    // Settled: the verdict this evidence fed has been given (the verdict finished, or a later step started), so
+    // an empty list means no analysis ran before it, not that its findings are still to come.
+    const look = c.facts.nodeLook(c.n.id)
+    const settled = c.n.kind === 'humanVerdict' ? look !== 'waiting' && look !== 'running' : look !== 'waiting'
     return (
       <Section title={title} quiet>
-        <p className="text-xs text-ink-3">No evidence yet. It comes in as the analysis steps finish.</p>
+        <p className="text-xs text-ink-3">
+          {settled ? 'None. No analysis step produced evidence before the verdict.' : 'No evidence yet. It comes in as the analysis steps finish.'}
+        </p>
       </Section>
     )
   }

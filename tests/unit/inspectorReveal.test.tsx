@@ -99,3 +99,17 @@ describe('I5: duplicate ATT&CK tags never collide as React keys', () => {
     expect(tagKey('T1078', 1)).toBe('1-T1078')
   })
 })
+
+describe('C1 wording: an empty evidence list after the verdict has finished', () => {
+  it('2016 workflow, verdict finished with no analysis before it: says none ran, not "yet"', async () => {
+    const actual = (await import('../../src/playbooks/actual-2016.json')).default as unknown as Playbook
+    const R2 = simulate(actual, CASE, 'historical', CASE.cachedAi!) as ReplayResult
+    const html = renderToStaticMarkup(<Inspector playbook={actual} caseFile={CASE} selectedNodeId="verdict" output={R2} clock={60} complete={false} />)
+    const text = html.replace(/<[^>]+>/g, ' ')
+    expect(text).toMatch(/No analysis step produced evidence/)
+    expect(text).not.toMatch(/No evidence yet/)
+    // Before it finishes, it is "yet".
+    const early = renderToStaticMarkup(<Inspector playbook={actual} caseFile={CASE} selectedNodeId="verdict" output={R2} clock={50} complete={false} />)
+    expect(early).toMatch(/No evidence yet/)
+  })
+})
