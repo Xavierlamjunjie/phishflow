@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import { Hourglass } from 'lucide-react'
 import type { CaseFile } from '@/domain/types'
-import { STEP_BLOCKED, STEP_SHORT, mins, type RunState, type StripFacts } from '@/ui/replayFacts'
+import { STEP_BLOCKED, mins, stepShort, stepWaitName, type RunState, type StripFacts } from '@/ui/replayFacts'
 import { Glyph, STATUS, bandLabel, scenarioShort, t } from '@/ui/vocab'
 
 /** Event name, scheduled time and countdown. Nothing else (the controls belong in the inspector). */
@@ -13,9 +13,14 @@ export function NextAttack({ facts, run, clock }: { facts: StripFacts; run: RunS
   return (
     <div data-measure="next-attack" data-testid="next-attack" className="flex w-[var(--pf-strip-next-w)] shrink-0 flex-col justify-center gap-0.5 bg-shell px-3" style={{ boxShadow: 'inset 0 -2px 0 var(--pf-border-strong)' }}>
       <span className={`${bandLabel} text-ink-2`}>Next attack</span>
-      {next ? (
+      {next && next.at === null ? (
+        // R26: the click waits on the verdict, so it has no time and no countdown yet.
         <span className="flex items-baseline gap-2 text-xs whitespace-nowrap">
-          <span className="font-semibold text-ink">{STEP_SHORT[next.step.id]}</span>
+          <span className="font-semibold text-ink">{stepWaitName(next.step)} · waiting on verdict</span>
+        </span>
+      ) : next ? (
+        <span className="flex items-baseline gap-2 text-xs whitespace-nowrap">
+          <span className="font-semibold text-ink">{stepShort(next.step)}</span>
           <span className="font-mono text-ink-2">{t(next.at)}</span>
           {run !== 'ready' && <span className="ml-auto font-mono text-signal">in {mins(next.at - Math.max(0, clock))}</span>}
         </span>
@@ -45,7 +50,7 @@ export function AttackStrip({ caseFile, scenarioId, facts, run, clock, outcome }
         const sched = look === 'scheduled'
         const css = sched ? null : STATUS[look].css
         const dim = look === 'not-reached' || sched
-        const at = facts.stepAt(s.id)
+        const at = facts.stepTime(s.id)
         return (
           <div key={s.id} data-measure="strip-cell" data-step={s.id} data-look={look} className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2.5"
             style={{ background: dim ? 'var(--pf-surface-shell)' : `var(--pf-status-${css}-wash)`, boxShadow: `inset 0 -2px 0 ${sched ? 'var(--pf-border-strong)' : `var(--pf-status-${css}-line)`}` }}>
@@ -55,7 +60,7 @@ export function AttackStrip({ caseFile, scenarioId, facts, run, clock, outcome }
               <span className="ml-auto font-mono text-2xs text-ink-2">{look === 'not-reached' || at === null ? '' : t(at)}</span>
             </div>
             <span data-measure="strip-label" title={s.label} className={`truncate text-xs font-semibold ${dim ? 'text-ink-3' : 'text-ink'}`}>
-              {look === 'not-reached' ? 'Not reached' : look === 'caught' ? STEP_BLOCKED[s.id] ?? `${s.label}: prevented` : STEP_SHORT[s.id] ?? s.label}
+              {look === 'not-reached' ? 'Not reached' : look === 'caught' ? STEP_BLOCKED[s.id] ?? `${s.label}: prevented` : stepShort(s)}
             </span>
           </div>
         )

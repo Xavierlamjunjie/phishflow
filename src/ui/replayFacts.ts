@@ -24,6 +24,8 @@ export const STEP_EVENT: Record<string, string> = {
 }
 export const stepShort = (s: AttackStep) => STEP_SHORT[s.id] ?? s.label
 export const stepEventName = (s: AttackStep) => STEP_EVENT[s.id] ?? s.label
+/** The step as the actor's action, for "User click · waiting on verdict". */
+export const stepWaitName = (s: AttackStep) => (s.id === 'click' ? 'User click' : stepShort(s))
 
 /* ---------- control names (ruling R22: never show a raw control id) ---------- */
 
@@ -51,22 +53,35 @@ export interface ReplayFacts {
   stepById(id: string): AttackStep
   stepEvent(id: string): TimelineEvent | undefined
   stepAt(id: string): number | null
+  /**
+   * The step's time as far as the clock may show it (I6, R26): null while it still depends on something that has
+   * not happened yet (a click that waits on the verdict), and for a step that can never run.
+   */
+  stepTime(id: string): number | null
   shown(tMin: number): boolean
   chainOver(): boolean
   racedSteps(controls: ControlId[]): AttackStep[]
   decider(nodeId: string): Decider
   nodeLook(nodeId: string): NodeLook
   stepLook(s: AttackStep): StepLook
-  nextStep(): { step: AttackStep; at: number } | null
+  nextStep(): NextStep | null
   tooLateFacts(nodeId: string): {
     end: number; missed: TimelineEvent[]; alsoDone: TimelineEvent[]; still: { s: AttackStep; at: number | null } | undefined
   }
 }
 
+/** The next attack step: its time, or null with waiting:'verdict' when the click still waits on the verdict. */
+export type NextStep = { step: AttackStep; at: number; waiting?: undefined } | { step: AttackStep; at: null; waiting: 'verdict' }
+
 /** The last engine event's case time: the clock value at which a replay is complete. */
 export const lastEventOf = (r: ReplayResult) => (r.events.length ? Math.max(...r.events.map((e) => e.tMin)) : 0)
 
-export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: number, complete = clock >= lastEventOf(result)): ReplayFacts {
+/**
+ * scenarioId: the scenario the result was simulated for. When its click waits on the verdict (onBenignVerdict),
+ * the click and every step timed after it have no time on screen until a verdict has reached the user (R26).
+ * Omitted: the click time is treated as fixed.
+ */
+export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: number, complete = clock >= lastEventOf(result), scenarioId?: string): ReplayFacts {
   const R = result
   const lastEvent = lastEventOf(R)
   const stepById = (id: string) => caseFile.attackChain.find((s) => s.id === id)!
@@ -87,6 +102,28 @@ export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: num
     if (!click || click.status !== 'happened') return null
     return click.tMin + (stepById(id).afterClickMin ?? 0)
   }
+  /**
+   * When the click's time becomes known on the case clock. A fixed click is known from the start. A click that
+   * waits on the verdict is known once the first human verdict reaches the user, or, if no verdict ever does,
+   * once the defence walk ends (the engine's rule, R12).
+   */
+  const chain = caseFile.attackChain
+  const clickIdx = chain.findIndex((s) => s.id === 'click')
+  const scenario = scenarioId ? caseFile.scenarios.find((s) => s.id === scenarioId) : undefined
+  const clickKnownAt = (() => {
+    if (scenario?.click.mode !== 'onBenignVerdict') return Number.NEGATIVE_INFINITY
+    const ends = Object.values(R.nodeResults)
+    const verdicts = ends.filter((r) => r.verdict !== undefined && r.endMin !== null).map((r) => r.endMin!)
+    if (verdicts.length) return Math.min(...verdicts)
+    const walk = ends.filter((r) => r.endMin !== null).map((r) => r.endMin!)
+    return walk.length ? Math.max(...walk) : 0
+  })()
+  const timeKnown = (id: string) => {
+    const i = chain.findIndex((s) => s.id === id)
+    return i < clickIdx || clock >= clickKnownAt
+  }
+  const stepTime = (id: string) => (timeKnown(id) ? stepAt(id) : null)
+
   /** Once the clock passes the event that stopped the chain, no later attack step can still come. */
   const chainOver = () => complete || (stopEvent !== undefined && shown(stopEvent.tMin))
 
@@ -132,9 +169,13 @@ export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: num
   }
 
   /** The first attack step still ahead of the clock (the strip's next-attack box). */
-  function nextStep(): { step: AttackStep; at: number } | null {
+  function nextStep(): NextStep | null {
     if (chainOver()) return null
-    for (const s of caseFile.attackChain) {
+    for (const s of chain) {
+      const ev = stepEvent(s.id)
+      if (ev && shown(ev.tMin)) continue // already happened (or prevented) on the clock
+      // Its time still depends on the verdict: say so instead of counting down to a time that is not known yet.
+      if (!timeKnown(s.id)) return { step: chain[clickIdx], at: null, waiting: 'verdict' }
       const at = stepAt(s.id)
       if (at !== null && at > clock) return { step: s, at }
     }
@@ -155,7 +196,7 @@ export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: num
   }
 
   return {
-    result: R, clock, complete, lastEvent, attackEvents, stopEvent, stepById, stepEvent, stepAt, shown, chainOver,
+    result: R, clock, complete, lastEvent, attackEvents, stopEvent, stepById, stepEvent, stepAt, stepTime, shown, chainOver,
     racedSteps, decider, nodeLook, stepLook, nextStep, tooLateFacts,
   }
 }
@@ -207,7 +248,7 @@ export function evidenceAt(F: Pick<ReplayFacts, 'result' | 'clock' | 'complete'>
 export type { RunState } from '@/state/store'
 
 /** What the attack strip reads: one look and one time per step, and the next step ahead of the clock. */
-export type StripFacts = Pick<ReplayFacts, 'stepLook' | 'stepAt' | 'nextStep'>
+export type StripFacts = Pick<ReplayFacts, 'stepLook' | 'stepTime' | 'nextStep'>
 
 /**
  * The strip before any replay exists: every step scheduled. Times come from the scenario where the case fixes
@@ -228,11 +269,12 @@ export function scheduleFacts(caseFile: CaseFile, scenarioId: string): StripFact
   }
   return {
     stepLook: () => 'scheduled',
-    stepAt,
+    stepTime: stepAt,
     nextStep: () => {
       for (const s of chain) {
         const at = stepAt(s.id)
         if (at !== null) return { step: s, at }
+        if (s.id === 'click') return { step: s, at: null, waiting: 'verdict' }
       }
       return null
     },

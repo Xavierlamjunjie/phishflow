@@ -38,16 +38,16 @@ describe('graph issues name steps by label (CP1)', () => {
 describe('strip schedule before a replay', () => {
   it('assume breach: delivery T+0, click T+10, login T+120', () => {
     const f = scheduleFacts(CASE, 'assume-breach')
-    expect(f.stepAt('delivered')).toBe(0)
-    expect(f.stepAt('click')).toBe(10)
-    expect(f.stepAt('attackerLogin')).toBe(120)
+    expect(f.stepTime('delivered')).toBe(0)
+    expect(f.stepTime('click')).toBe(10)
+    expect(f.stepTime('attackerLogin')).toBe(120)
     expect(f.stepLook(CASE.attackChain[3])).toBe('scheduled')
     expect(f.nextStep()?.step.id).toBe('delivered')
   })
   it('historical: the click waits on a verdict, so it has no time yet', () => {
     const f = scheduleFacts(CASE, 'historical')
-    expect(f.stepAt('click')).toBeNull()
-    expect(f.stepAt('mailboxCollection')).toBeNull()
+    expect(f.stepTime('click')).toBeNull()
+    expect(f.stepTime('mailboxCollection')).toBeNull()
   })
 })
 

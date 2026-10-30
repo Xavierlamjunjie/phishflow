@@ -18,7 +18,7 @@ import { Glyph, KIND_ICON, PHASE, STATUS, bandLabel, cap, nodeCodes, t, tagKey, 
 import { isResolved as resolved, type NodeLook } from '@/ui/PlaybookNodeView'
 import { issueText } from '@/ui/replayView'
 import {
-  controlLabels as labels, controlText, evidenceAt, lastEventOf, mins, replayFacts, stepEventName, stepShort,
+  controlLabels as labels, controlText, evidenceAt, lastEventOf, mins, replayFacts, stepEventName, stepShort, stepWaitName,
   type ReplayFacts,
 } from '@/ui/replayFacts'
 import {
@@ -42,6 +42,8 @@ export interface InspectorProps {
   clock?: number
   /** The replay has finished. Omitted: complete once the clock reaches the last engine event. */
   complete?: boolean
+  /** The scenario the output was simulated for: a click that waits on the verdict has no time until then (R26). */
+  scenarioId?: string
   /** Config edits (the store's `updateNode`). Omitted: read-only. */
   onUpdate?: (id: string, patch: NodePatch) => void
   /** Initial state of the collapsible evidence section. DESIGN.md: collapsed by default. */
@@ -433,7 +435,9 @@ function ResponseInspector({ c }: { c: RCtx }) {
   // The controls this node applies: from the engine once it has started (a waiting node may never get them, e.g.
   // a notification that sees no verdict), from the config before then.
   const controls = started ? r.controls : configControls(n)
-  const raced = F.racedSteps(r.controls).map((s) => ({ s, at: F.stepAt(s.id) })).filter((x): x is { s: AttackStep; at: number } => x.at !== null)
+  // stepTime: a step whose time still depends on the verdict has none yet (R26), so it is never counted down to.
+  const raced = F.racedSteps(r.controls).map((s) => ({ s, at: F.stepTime(s.id) })).filter((x): x is { s: AttackStep; at: number } => x.at !== null)
+  const waitsOnVerdict = !F.chainOver() && F.racedSteps(r.controls).some((s) => F.stepTime(s.id) === null && F.stepAt(s.id) !== null)
   const upcoming = F.chainOver() ? [] : raced.filter((x) => x.at > F.clock && x.at >= (r.endMin ?? 0))
   const next = started ? upcoming[0] : undefined
   const ahead = live ? raced.filter((x) => r.endMin !== null && x.at >= r.endMin) : []
@@ -469,6 +473,8 @@ function ResponseInspector({ c }: { c: RCtx }) {
                   : <>Raced by {labels(blockedBy(next.s))}, once this step finishes.</>}
             </span>
           </div>
+        ) : waitsOnVerdict ? (
+          <span className="text-sm text-ink">{stepWaitName(F.stepById('click'))} · waiting on verdict</span>
         ) : <span className="text-xs text-ink-2">{F.chainOver() && stop ? <>None. The attack chain stopped at <T m={stop.tMin} />.</> : <>No attack step raced by these controls is still ahead of the clock.</>}</span>}
       </Section>
 
@@ -753,7 +759,7 @@ function CaseSummary({ caseFile }: { caseFile: CaseFile }) {
 
 /* ================= the panel ================= */
 
-export function Inspector({ playbook, caseFile, selectedNodeId, output, clock, complete, onUpdate, evidenceOpen = false }: InspectorProps) {
+export function Inspector({ playbook, caseFile, selectedNodeId, output, clock, complete, scenarioId, onUpdate, evidenceOpen = false }: InspectorProps) {
   const n = selectedNodeId ? playbook.nodes.find((x) => x.id === selectedNodeId) : undefined
   const codes = useMemo(() => nodeCodes(playbook.nodes), [playbook.nodes])
   const result = output?.ok ? output : null
@@ -761,9 +767,9 @@ export function Inspector({ playbook, caseFile, selectedNodeId, output, clock, c
     () => {
       if (!result) return null
       const at = clock ?? lastEventOf(result)
-      return replayFacts(caseFile, result, at, complete ?? at >= lastEventOf(result))
+      return replayFacts(caseFile, result, at, complete ?? at >= lastEventOf(result), scenarioId)
     },
-    [caseFile, result, clock, complete],
+    [caseFile, result, clock, complete, scenarioId],
   )
   // A result that does not cover this node (should not happen: edits clear the replay) reads as no replay.
   const nodeFacts = n && facts && facts.result.nodeResults[n.id] ? facts : null

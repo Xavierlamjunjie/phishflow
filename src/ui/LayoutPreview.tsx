@@ -61,7 +61,7 @@ const PLAYBOOK_NAME = q.get('name') === 'long'
 
 /* ================= replay facts, derived from the engine and gated by the clock (shared rules) ================= */
 
-const F = R ? replayFacts(CASE, R, CLOCK, isComplete) : null
+const F = R ? replayFacts(CASE, R, CLOCK, isComplete, SCENARIO) : null
 const nodeLook = (id: string): NodeLook => F!.nodeLook(id)
 
 /* ================= canvas layout (3 columns x 3 rows, wrap edges between rows) ================= */
@@ -205,7 +205,7 @@ export function LayoutPreview() {
           </div>
           <PreviewTimeline />
         </main>
-        <Inspector playbook={PLAYBOOK} caseFile={CASE} selectedNodeId={SELECT} output={R} clock={CLOCK} complete={isComplete} evidenceOpen={EVIDENCE_OPEN} />
+        <Inspector playbook={PLAYBOOK} caseFile={CASE} selectedNodeId={SELECT} output={R} clock={CLOCK} complete={isComplete} scenarioId={SCENARIO} evidenceOpen={EVIDENCE_OPEN} />
       </div>
     </div>
   )

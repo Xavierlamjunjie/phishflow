@@ -112,10 +112,11 @@ function EditorInspector() {
   const caseFile = useAppStore((s) => s.caseFile)
   const selectedNodeId = useAppStore((s) => s.selectedNodeId)
   const updateNode = useAppStore((s) => s.updateNode)
+  const scenarioId = useAppStore((s) => s.scenarioId)
   const { output, result, clock, run } = useReplayView()
   // A result goes in with its clock (never without: that would reveal every result at T+0); a failed replay
   // shows its issues; no replay shows the config and the "run a replay" hint.
-  const replay = result ? { output: result, clock, complete: run === 'complete' } : output && !output.ok ? { output } : {}
+  const replay = result ? { output: result, clock, complete: run === 'complete', scenarioId } : output && !output.ok ? { output } : {}
   return <Inspector playbook={playbook} caseFile={caseFile} selectedNodeId={selectedNodeId} onUpdate={updateNode} {...replay} />
 }
 
