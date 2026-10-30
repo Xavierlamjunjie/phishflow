@@ -93,11 +93,13 @@ function humanVerdict(node: PlaybookNode, ctx: EvalContext): EvalOutput {
     controls: verdict !== 'benign' ? ['userWarned'] : [] })
 }
 
+/** Containment config switch -> the control it applies when the node finishes. */
+export const CONTAINMENT_CONTROLS: ReadonlyArray<readonly [string, ControlId]> = [['resetCredentials', 'credentialsReset'],
+  ['revokeSessions', 'sessionsRevoked'], ['enforceMfa', 'mfaEnforced'], ['blockDomain', 'domainBlocked'],
+  ['purgeEmail', 'emailPurged']]
+
 function containment(node: PlaybookNode): EvalOutput {
-  const map: Array<[string, ControlId]> = [['resetCredentials', 'credentialsReset'],
-    ['revokeSessions', 'sessionsRevoked'], ['enforceMfa', 'mfaEnforced'], ['blockDomain', 'domainBlocked'],
-    ['purgeEmail', 'emailPurged']]
-  const controls = map.filter(([k]) => node.config[k] === true).map(([, id]) => id)
+  const controls = CONTAINMENT_CONTROLS.filter(([k]) => node.config[k] === true).map(([, id]) => id)
   return out({ controls, note: controls.length ? `Applies: ${controls.join(', ')}` : 'No controls enabled' })
 }
 

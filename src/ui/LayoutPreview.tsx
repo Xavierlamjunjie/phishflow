@@ -9,26 +9,22 @@
 //   &evidence=open                expand the collapsible evidence section in the inspector
 // Every time, status, lead time and countdown below is derived from the real simulate() result for the
 // improved playbook in the assume-breach scenario, gated by the preview's case clock.
-// The node, edge, palette, top-bar frame and canvas chrome are the editor's own shared components
-// (PlaybookNodeView, FlowEdge, Palette, TopBar, Canvas), so the preview and the app render from one source.
-import type { ReactNode } from 'react'
+// The node, edge, palette, top-bar frame, canvas chrome and inspector are the editor's own shared components
+// (PlaybookNodeView, FlowEdge, Palette, TopBar, Canvas, Inspector), so the preview and the app render from one source.
 import { Position, ReactFlow, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  Check, ChevronDown, ChevronRight, Columns2, Crosshair, FileText, Hourglass, Pause, Play,
+  Check, ChevronDown, Columns2, Crosshair, FileText, Hourglass, Pause, Play,
   RotateCcw, ShieldCheck, ShieldX, StepForward, Timer,
 } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
-import { Switch } from '@/ui/components/ui/switch'
 import { simulate, CONTROL_LABEL, type ReplayResult, type TimelineEvent } from '@/domain/replay'
 import { NODE_TYPES } from '@/domain/nodeTypes'
-import { effectiveDuration } from '@/domain/evaluators'
-import { combineEvidence } from '@/domain/evidence'
-import type { AttackStep, CaseFile, ControlId, NistPhase, NodeStatus, Playbook, PlaybookNode } from '@/domain/types'
+import type { CaseFile, ControlId, NistPhase, NodeStatus, Playbook, PlaybookNode } from '@/domain/types'
 import caseJson from '@/cases/podesta-2016.json'
 import playbookJson from '@/playbooks/improved-credential-phish.json'
 import {
-  Glyph, HANDLE_Y, KIND_ICON, NODE_H, NODE_W, PHASE, PORT_X, STATUS, bandLabel, cap, nodeCodes, nodeSummary, providerName,
+  Glyph, HANDLE_Y, NODE_H, NODE_W, PHASE, PORT_X, STATUS, bandLabel, cap, nodeCodes, nodeSummary, providerName,
   scenarioShort, t, t3,
 } from '@/ui/vocab'
 import { isResolved as resolved, nodeTypes, type NodeLook, type PlaybookFlowNode, type Port } from '@/ui/PlaybookNodeView'
@@ -36,6 +32,8 @@ import { EDGE_STYLE, edgeTypes, type EdgeLook, type FlowEdgeData, type PlaybookF
 import { Palette } from '@/ui/Palette'
 import { FauxSelect, TopBarFrame, TopBarIdentity } from '@/ui/TopBar'
 import { CanvasChrome, MAX_ZOOM, MINIMAP_W, MIN_ZOOM } from '@/ui/Canvas'
+import { Inspector } from '@/ui/Inspector'
+import { STEP_BLOCKED, STEP_EVENT, STEP_SHORT, controlText, mins, replayFacts } from '@/ui/replayFacts'
 
 /* ================= inputs ================= */
 
@@ -64,118 +62,19 @@ const PLAYBOOK_NAME = q.get('name') === 'long'
   ? 'Improved credential-phish playbook (assume-breach drill, revised after the Q3 tabletop review)'
   : PLAYBOOK.name
 
-/* ================= vocabulary ================= */
+/* ================= replay facts, derived from the engine and gated by the clock (shared rules) ================= */
 
-/** Attack-step names for the strip (short) and for countdowns (the event as a noun). */
-const STEP_SHORT: Record<string, string> = {
-  delivered: 'Email delivered', click: 'User clicks link', credentialsEntered: 'Credentials entered',
-  attackerLogin: 'Attacker logs in', mailboxCollection: 'Mailbox collected',
-}
-/** Past-tense label for a step the defence prevented (strip, resolved state). */
-const STEP_BLOCKED: Record<string, string> = {
-  delivered: 'Delivery blocked', click: 'Click prevented', credentialsEntered: 'Entry blocked',
-  attackerLogin: 'Login blocked', mailboxCollection: 'Collection blocked',
-}
-const STEP_EVENT: Record<string, string> = {
-  delivered: 'Delivery', click: 'Link click', credentialsEntered: 'Credential entry',
-  attackerLogin: 'Login attempt', mailboxCollection: 'Mailbox collection',
-}
-const mins = (m: number) => `${m} min`
-const labels = (ks: ControlId[]) => ks.map((k) => CONTROL_LABEL[k]).join(', ')
-const controlText = (s: string) =>
-  s.replace(/\b(userWarned|credentialsReset|sessionsRevoked|mfaEnforced|domainBlocked|emailPurged)\b/g,
-    (k) => CONTROL_LABEL[k as ControlId])
-
-/* ================= replay facts, derived from the engine and gated by the clock ================= */
-
+const F = R ? replayFacts(CASE, R, CLOCK, isComplete) : null
 const nodeById = (id: string) => PLAYBOOK.nodes.find((n) => n.id === id)!
-const stepById = (id: string) => CASE.attackChain.find((s) => s.id === id)!
-const attackEvents = R ? R.events.filter((e) => e.side === 'attack') : []
-const stepEvent = (id: string) => attackEvents.find((e) => e.stepId === id)
+const stepById = (id: string) => F!.stepById(id)
 /** The event that stopped the chain, if any (engine output). */
-const stopEvent = attackEvents.find((e) => e.status === 'prevented')
-
-/**
- * When an attack step runs on the case clock. Uses the engine's event time; a step the engine never reached
- * (the chain stopped earlier) falls back to the case schedule, the same rule the engine applies
- * (click time + afterClickMin). Null if it can never run (the click never happened).
- */
-function stepAt(id: string): number | null {
-  const ev = stepEvent(id)
-  if (ev) return ev.tMin
-  const click = stepEvent('click')
-  if (!click || click.status !== 'happened') return null
-  return click.tMin + (stepById(id).afterClickMin ?? 0)
-}
+const stopEvent = F?.stopEvent
+const stepAt = (id: string) => F!.stepAt(id)
 const shown = (tMin: number) => tMin <= CLOCK
-/** Once the clock passes the event that stopped the chain, no later attack step can still come. */
-const chainOver = () => isComplete || (stopEvent !== undefined && shown(stopEvent.tMin))
-
-/** Steps whose preventedBy list includes one of these controls. */
-const racedSteps = (controls: ControlId[]) =>
-  CASE.attackChain.filter((s) => s.preventedBy.some((k) => controls.includes(k)))
-
-type Decider = { at: number; stepId: string | null }
-/**
- * When a node's result becomes known on the case clock (rule 2: execution state != result state).
- * - no controls: when the node finishes
- * - caught: when the attack step it blocked is attempted
- * - too late: the step it needed to beat already happened, so when the node finishes
- * - anything else with controls: once the attack side has settled
- */
-function decider(id: string): Decider {
-  const r = R!.nodeResults[id]
-  const end = r.endMin ?? Number.POSITIVE_INFINITY
-  if (r.controls.length === 0) return { at: end, stepId: null }
-  if (r.status === 'caught' && stopEvent) return { at: Math.max(end, stopEvent.tMin), stepId: stopEvent.stepId! }
-  if (r.status === 'too-late') {
-    const h = attackEvents.find((e) => e.status === 'happened' && e.tMin < end
-      && stepById(e.stepId!).preventedBy.some((k) => r.controls.includes(k)))
-    return { at: end, stepId: h?.stepId ?? null }
-  }
-  return { at: Math.max(end, LAST_EVENT), stepId: null }
-}
-
-function nodeLook(id: string): NodeLook {
-  const r = R!.nodeResults[id]
-  if (r.startMin === null || r.endMin === null) return isComplete ? 'not-reached' : 'waiting'
-  if (CLOCK < r.startMin) return 'waiting'
-  if (CLOCK < r.endMin) return 'running'
-  if (CLOCK < decider(id).at) return 'pending'
-  return r.status
-}
-
-type StepLook = NodeStatus | 'scheduled'
-function stepLook(s: AttackStep): StepLook {
-  const ev = stepEvent(s.id)
-  if (!ev) return isComplete ? 'not-reached' : 'scheduled'
-  if (!shown(ev.tMin)) return 'scheduled'
-  if (ev.status === 'prevented') return 'caught'
-  return s.preventedBy.length === 0 ? 'neutral' : 'missed'
-}
-
-/** The first attack step still ahead of the clock (the strip's next-attack box). */
-function nextStep(): { step: AttackStep; at: number } | null {
-  if (chainOver()) return null
-  for (const s of CASE.attackChain) {
-    const at = stepAt(s.id)
-    if (at !== null && at > CLOCK) return { step: s, at }
-  }
-  return null
-}
-
-/** Too-late explanation for a node (rule 3), from the engine's preventedBy and step times. */
-function tooLateFacts(id: string) {
-  const r = R!.nodeResults[id]
-  const end = r.endMin!
-  const past = attackEvents.filter((e) => e.status === 'happened' && e.tMin < end)
-  const missed = past.filter((e) => stepById(e.stepId!).preventedBy.some((k) => r.controls.includes(k)))
-  const alsoDone = past.filter((e) => !missed.includes(e) && stepById(e.stepId!).preventedBy.length > 0)
-  const still = CASE.attackChain
-    .map((s) => ({ s, at: stepAt(s.id) }))
-    .find(({ s, at }) => at !== null && at >= end && s.preventedBy.length > 0)
-  return { end, missed, alsoDone, still }
-}
+const decider = (id: string) => F!.decider(id)
+const nodeLook = (id: string): NodeLook => F!.nodeLook(id)
+const stepLook = (s: CaseFile['attackChain'][number]) => F!.stepLook(s)
+const nextStep = () => F!.nextStep()
 
 /* ================= canvas layout (3 columns x 3 rows, wrap edges between rows) ================= */
 
@@ -434,287 +333,6 @@ function AttackStrip() {
 }
 
 
-/* ================= inspector (rule 6: follows the selected node's job) ================= */
-
-function Section({ title, children, right, quiet }: { title: string; children: ReactNode; right?: ReactNode; quiet?: boolean }) {
-  return (
-    <section className="border-b border-line px-3 py-2.5">
-      <h3 className={`mb-1.5 flex items-center justify-between gap-2 ${bandLabel} ${quiet ? 'text-ink-3' : 'text-ink-2'}`}>{title}{right}</h3>
-      {children}
-    </section>
-  )
-}
-const Meta = ({ children }: { children: ReactNode }) =>
-  <span className="font-mono text-2xs font-normal normal-case tracking-normal text-ink-3">{children}</span>
-
-function LookChip({ look, id }: { look: NodeLook; id: string }) {
-  const r = R!.nodeResults[id]
-  const base = `inline-flex h-[22px] w-fit items-center gap-1.5 rounded-[var(--pf-radius-cell)] px-1.5 ${bandLabel} font-bold`
-  if (look === 'running') return <span className={`${base} border border-running bg-running-wash text-running`}><Timer size={12} aria-hidden />Running · until <span className="font-mono">{t(r.endMin!)}</span></span>
-  if (look === 'waiting') return <span className={`${base} border border-line-strong text-ink-3`}><Hourglass size={12} aria-hidden />Waiting</span>
-  if (look === 'pending') {
-    return (
-      <span className={`${base} border border-pending-line bg-pending-wash text-pending`}>
-        <Hourglass size={12} aria-hidden /><span className="normal-case tracking-normal">Controls applied · outcome pending</span>
-      </span>
-    )
-  }
-  const S = STATUS[look]
-  return (
-    <span className={base} style={{ background: `var(--pf-status-${S.css}-wash)`, color: `var(--pf-status-${S.css})`, border: `1px solid var(--pf-status-${S.css}-line)` }}>
-      <Glyph status={look} size={12} />{S.label}
-    </span>
-  )
-}
-
-function Provenance({ p }: { p: 'sourced' | 'reconstructed' }) {
-  return p === 'sourced'
-    ? <span className="rounded-[var(--pf-radius-cell)] border border-phase-da-line px-1 text-2xs text-phase-da">Sourced</span>
-    : <span className="rounded-[var(--pf-radius-cell)] border border-line-strong px-1 text-2xs text-ink-3">Reconstructed</span>
-}
-
-function EvidenceList({ items }: { items: ReplayResult['nodeResults'][string]['evidence'] }) {
-  return (
-    <ul className="flex flex-col gap-1.5">
-      {items.map((e, i) => (
-        <li key={i} className="grid grid-cols-[1fr_auto] items-start gap-2 text-xs">
-          <span className="break-words text-ink">{controlText(e.text)}</span>
-          <span className="flex items-center gap-1.5">
-            <span className="font-mono text-2xs text-ink-2">{e.weight.toFixed(2)}</span>
-            <Provenance p={e.provenance} />
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function ProvenanceNote() {
-  const source = CASE.sources.find((s) => s.url.includes('p3isys'))
-  return (
-    <Section title="Provenance" quiet>
-      <p className="text-xs text-ink-2">
-        <Provenance p="sourced" /> facts cite public reporting, e.g. {source?.title.replace(/:.*/, '')} ({new URL(source!.url).hostname}).{' '}
-        <Provenance p="reconstructed" /> values fill gaps for the simulation, including the scenario's attack times.
-      </p>
-    </Section>
-  )
-}
-
-function InspectorHeader({ n }: { n: PlaybookNode }) {
-  const def = NODE_TYPES[n.kind]
-  const P = PHASE[def.phase]
-  const KindIcon = KIND_ICON[n.kind]
-  return (
-    <>
-      <div className={`flex h-[22px] shrink-0 items-center justify-between px-3 ${bandLabel}`}
-        style={{ background: `var(--pf-phase-${P.css}-wash)`, color: `var(--pf-phase-${P.css})`, borderBottom: `1px solid var(--pf-phase-${P.css}-line)` }}>
-        <span>{P.full}</span><span className="font-mono font-medium normal-case tracking-normal text-ink-3">{codeOf[n.id]}</span>
-      </div>
-      <div className="flex items-start gap-2 border-b border-line px-3 py-2">
-        <KindIcon size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink-2" aria-hidden />
-        <div className="flex min-w-0 flex-col">
-          <span className="text-lg font-semibold">{n.label}</span>
-          <span className="text-xs text-ink-3">{def.description}</span>
-        </div>
-      </div>
-    </>
-  )
-}
-
-/** Inline time with optional emphasis. */
-const T = ({ m, strong }: { m: number; strong?: boolean }) =>
-  <span className={`font-mono ${strong ? 'text-ink' : ''}`}>{t(m)}</span>
-
-const UPSTREAM = ['headers', 'urls', 'ai']
-function VerdictEvidence({ title }: { title: string }) {
-  const items = UPSTREAM.flatMap((id) => R!.nodeResults[id].evidence)
-  const strength = combineEvidence(items.map((e) => e.weight))
-  const C = EVIDENCE_OPEN ? ChevronDown : ChevronRight
-  return (
-    <section className="border-b border-line px-3 py-2">
-      <h3 className={`flex items-center gap-1.5 ${bandLabel} text-ink-2`}>
-        <C size={13} className="shrink-0 text-ink-3" aria-hidden />{title}
-      </h3>
-      <p className="mt-0.5 pl-[19px] text-xs text-ink-3">{items.length} items · combined strength <span className="font-mono">{strength.toFixed(2)}</span> · {EVIDENCE_OPEN ? 'collapse' : 'expand'} to read</p>
-      {EVIDENCE_OPEN && <div className="mt-2"><EvidenceList items={items} /></div>}
-    </section>
-  )
-}
-
-const CONTROL_CONFIG: Record<string, Array<[string, string]>> = {
-  containment: [['resetCredentials', 'Credentials reset'], ['revokeSessions', 'Sessions revoked'], ['enforceMfa', 'MFA enforced'],
-    ['blockDomain', 'Domain blocked'], ['purgeEmail', 'Email purged']],
-  userNotification: [['notifyReporter', 'Notify reporter'], ['orgWideWarning', 'Org-wide warning']],
-}
-
-/** Containment and notification: execution → next attack → timing and outcome → past steps → evidence. */
-function ResponseInspector({ n }: { n: PlaybookNode }) {
-  const r = R!.nodeResults[n.id]
-  const look = nodeLook(n.id)
-  const started = look !== 'waiting'
-  const live = started && look !== 'running'
-  const raced = racedSteps(r.controls).map((s) => ({ s, at: stepAt(s.id) })).filter((x): x is { s: AttackStep; at: number } => x.at !== null)
-  const upcoming = chainOver() ? [] : raced.filter((x) => x.at > CLOCK && x.at >= (r.endMin ?? 0))
-  const next = upcoming[0]
-  const ahead = raced.filter((x) => r.endMin !== null && x.at >= r.endMin)
-  const before = raced.filter((x) => r.endMin !== null && x.at < r.endMin && shown(x.at))
-  const d = decider(n.id)
-  const blockedBy = (s: AttackStep) => s.preventedBy.filter((k) => r.controls.includes(k))
-  return (
-    <>
-      <Section title="Execution" right={r.startMin !== null ? <Meta>{t(r.startMin)} → {t(r.endMin!)} · {mins(effectiveDuration(n))}</Meta> : undefined}>
-        <LookChip look={look} id={n.id} />
-        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5">
-          {(CONTROL_CONFIG[n.kind] ?? []).map(([cfg, label]) => (
-            <label key={cfg} className="flex h-6 items-center gap-2 text-xs text-ink">
-              <Switch size="sm" checked={n.config[cfg] === true} aria-label={label} />{label}
-            </label>
-          ))}
-        </div>
-        <p className="mt-1.5 text-xs text-ink-2">
-          {live ? <>Live since <T m={r.endMin!} strong />: {labels(r.controls)}.</>
-            : started ? <>Takes effect at <T m={r.endMin!} strong />: {labels(r.controls)}.</>
-              : <>Applies {labels(r.controls)} when the step finishes.</>}
-        </p>
-      </Section>
-
-      <Section title="Next relevant attack">
-        {next ? (
-          <div className="flex flex-col gap-0.5">
-            <span data-measure="countdown" className="text-sm text-ink">
-              {STEP_EVENT[next.s.id]} in <span className="font-mono font-semibold text-signal">{mins(next.at - Math.max(0, CLOCK))}</span> · <T m={next.at} strong />
-            </span>
-            <span className="text-xs text-ink-2">{next.s.label} ({next.s.attackId}). {stepEvent(next.s.id)?.status === 'prevented' && shown(next.at) ? 'Prevented by' : 'Controls applied:'} {labels(blockedBy(next.s))}.</span>
-          </div>
-        ) : <span className="text-xs text-ink-2">{chainOver() && stopEvent ? <>None. The attack chain stopped at <T m={stopEvent.tMin} />.</> : <>No attack step raced by these controls is still ahead of the clock.</>}</span>}
-      </Section>
-
-      <Section title="Timing and outcome">
-        <div className="flex flex-col gap-1">
-          {r.endMin !== null && ahead.map(({ s, at }) => {
-            const ran = stepEvent(s.id)
-            const neverRan = isComplete && !ran
-            return (
-              <div key={s.id} className="flex flex-col text-xs">
-                <span data-measure="lead-time" className="text-sm text-ink">Control lead time: <span className="font-mono font-semibold">{mins(at - r.endMin!)}</span></span>
-                <span className="text-ink-2">Live <T m={r.endMin!} />, before the {STEP_EVENT[s.id].toLowerCase()} at <T m={at} />{neverRan ? ' (never ran: the chain stopped earlier)' : ''}</span>
-              </div>
-            )
-          })}
-          <p className="mt-1 text-xs text-ink-2">
-            {look === 'pending' && d.stepId && <>The outcome is decided at <T m={d.at} strong />, when the {STEP_EVENT[d.stepId].toLowerCase()} is made. It is not credited before then.</>}
-            {look === 'caught' && stopEvent && <>Caught at <T m={stopEvent.tMin} strong />: {controlText(stopEvent.text)}.</>}
-            {look === 'too-late' && d.stepId && <>Too late to prevent {stepById(d.stepId).label} (<T m={stepAt(d.stepId)!} />). {labels(r.controls)} went live at <T m={r.endMin!} />, {mins(r.endMin! - stepAt(d.stepId)!)} after it.</>}
-            {(look === 'running' || look === 'waiting') && <>No outcome until the controls are live and the attack step they race is attempted.</>}
-          </p>
-        </div>
-      </Section>
-
-      {before.length > 0 && (
-        <Section title="Earlier attack steps" quiet>
-          <ul className="flex flex-col gap-0.5">
-            {before.map(({ s, at }) => (
-              <li key={s.id} className="grid grid-cols-[1fr_auto] items-baseline gap-2 text-xs text-ink-3">
-                <span className="truncate">{STEP_SHORT[s.id]} <T m={at} /></span>
-                <span>{mins(r.endMin! - at)} before these controls</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      <VerdictEvidence title="Evidence supporting the human verdict" />
-      <ProvenanceNote />
-    </>
-  )
-}
-
-/** Human verdict: approval requirements → verdict → too-late explanation. */
-function VerdictInspector({ n }: { n: PlaybookNode }) {
-  const r = R!.nodeResults[n.id]
-  const look = nodeLook(n.id)
-  const extra = effectiveDuration(n) - n.durationMin
-  const facts = r.endMin !== null && r.status === 'too-late' ? tooLateFacts(n.id) : null
-  return (
-    <>
-      <Section title="Approval requirements" right={<Meta>{mins(effectiveDuration(n))}</Meta>}>
-        <ul className="flex flex-col gap-0.5 text-xs text-ink">
-          <li>{n.config.verdictInput === 'free-text' ? 'Free-text verdict' : 'Forced choice: Malicious / Suspicious / Benign'}</li>
-          <li>{n.config.twoPersonApproval === true ? '2 approvers' : '1 approver'}{extra > 0 && <span className="text-ink-2"> · second approval adds {mins(extra)}</span>}</li>
-          <li className="text-ink-2">Human gate: the AI score is advisory input only.</li>
-        </ul>
-      </Section>
-      <Section title="Verdict" right={r.startMin !== null ? <Meta>{t(r.startMin)} → {t(r.endMin!)}</Meta> : undefined}>
-        <div className="flex flex-col gap-1">
-          <LookChip look={look} id={n.id} />
-          {resolved(look) && <span className="text-sm text-ink">{cap(r.verdict ?? 'none')} <span className="text-xs text-ink-2">· {r.note}</span></span>}
-        </div>
-      </Section>
-      {facts && resolved(look) && (
-        <Section title="Why too late">
-          <ul className="flex flex-col gap-1 text-xs text-ink">
-            {facts.missed.map((e) => (
-              <li key={e.stepId} data-measure="too-late">Too late to prevent {stepById(e.stepId!).label} (<T m={e.tMin} />). Verdict completed and reached the user at <T m={facts.end} strong />, {mins(facts.end - e.tMin)} after the {STEP_EVENT[e.stepId!].toLowerCase()} (<T m={e.tMin} />).</li>
-            ))}
-            {(facts.alsoDone.length > 0 || facts.still) && (
-              <li className="text-ink-2">
-                {facts.alsoDone.map((e) => `${STEP_SHORT[e.stepId!]} already at ${t(e.tMin)}`).join('; ')}
-                {facts.still && <>{facts.alsoDone.length ? '; ' : ''}{STEP_EVENT[facts.still.s.id].toLowerCase()} at <T m={facts.still.at!} /> can still be stopped.</>}
-              </li>
-            )}
-          </ul>
-        </Section>
-      )}
-      <VerdictEvidence title="Evidence considered" />
-      <ProvenanceNote />
-    </>
-  )
-}
-
-/** Analysis nodes: evidence first, then checks, then result and timing. */
-function AnalysisInspector({ n }: { n: PlaybookNode }) {
-  const r = R!.nodeResults[n.id]
-  const look = nodeLook(n.id)
-  const checks = Object.entries(n.config).filter(([, v]) => typeof v === 'boolean') as Array<[string, boolean]>
-  const nice = (k: string) => cap(k.replace(/^check/, '').replace(/([A-Z])/g, ' $1').trim().toLowerCase())
-    .replace(/\b(spf|dkim|dmarc|url)\b/gi, (m) => m.toUpperCase())
-  return (
-    <>
-      <Section title="Evidence" right={resolved(look) && r.evidence.length ? <Meta>{r.evidence.length} items</Meta> : undefined}>
-        {resolved(look)
-          ? r.evidence.length ? <EvidenceList items={r.evidence} /> : <span className="text-xs text-ink-2">{r.note}</span>
-          : <span className="text-xs text-ink-3">No evidence until the step finishes.</span>}
-      </Section>
-      {checks.length > 0 && (
-        <Section title="Checks">
-          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-            {checks.map(([k, v]) => (
-              <label key={k} className="flex h-6 items-center gap-2 text-xs text-ink"><Switch size="sm" checked={v} aria-label={nice(k)} />{nice(k)}</label>
-            ))}
-          </div>
-        </Section>
-      )}
-      <Section title="Result and timing" right={r.startMin !== null ? <Meta>{t(r.startMin)} → {t(r.endMin!)} · {mins(effectiveDuration(n))}</Meta> : undefined}>
-        <LookChip look={look} id={n.id} />
-      </Section>
-      <ProvenanceNote />
-    </>
-  )
-}
-
-function Inspector() {
-  const n = nodeById(SELECT)
-  const body = n.kind === 'containment' || n.kind === 'userNotification' ? <ResponseInspector n={n} />
-    : n.kind === 'humanVerdict' ? <VerdictInspector n={n} /> : <AnalysisInspector n={n} />
-  return (
-    <aside data-measure="inspector" className="flex w-[var(--pf-inspector-w)] shrink-0 flex-col overflow-hidden border-l border-line">
-      <InspectorHeader n={n} />
-      <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
-    </aside>
-  )
-}
-
 /* ================= timeline (rule 2: control time and result time are separate rows) ================= */
 
 type Row = { tMin: number; lane: 'attack' | NistPhase | 'now'; text: string; code: string; status: NodeStatus | 'pending' | 'applied' | null; nodeId?: string; order: number }
@@ -835,7 +453,7 @@ export function LayoutPreview() {
           </div>
           <Timeline />
         </main>
-        <Inspector />
+        <Inspector playbook={PLAYBOOK} caseFile={CASE} selectedNodeId={SELECT} output={R} clock={CLOCK} complete={isComplete} evidenceOpen={EVIDENCE_OPEN} />
       </div>
     </div>
   )

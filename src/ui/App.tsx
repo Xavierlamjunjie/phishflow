@@ -6,6 +6,7 @@ import { flushAutosave, useAppStore } from '@/state/store'
 import { TopBar } from '@/ui/TopBar'
 import { Palette } from '@/ui/Palette'
 import { Canvas } from '@/ui/Canvas'
+import { Inspector } from '@/ui/Inspector'
 import type { NodeKind } from '@/domain/types'
 import { GRID, NODE_H, NODE_W } from '@/ui/vocab'
 import { freeSpot } from '@/ui/flowGraph'
@@ -50,6 +51,19 @@ function useFlushOnHide() {
   }, [])
 }
 
+/**
+ * The inspector bound to the store: the selected node, edited through updateNode. Task 12 adds the replay
+ * (`output={replay.output}` plus the case clock from the player) once the clock-driven playback exists;
+ * until then the inspector shows the config and the "run a replay" hint.
+ */
+function EditorInspector() {
+  const playbook = useAppStore((s) => s.playbook)
+  const caseFile = useAppStore((s) => s.caseFile)
+  const selectedNodeId = useAppStore((s) => s.selectedNodeId)
+  const updateNode = useAppStore((s) => s.updateNode)
+  return <Inspector playbook={playbook} caseFile={caseFile} selectedNodeId={selectedNodeId} onUpdate={updateNode} />
+}
+
 function Editor() {
   useUndoKeys()
   useFlushOnHide()
@@ -75,6 +89,7 @@ function Editor() {
         <main className="min-w-0 flex-1">
           <Canvas />
         </main>
+        <EditorInspector />
       </div>
     </div>
   )
