@@ -91,10 +91,13 @@ export function runStateOf(r: Pick<ReplayState, 'output' | 'clockMin' | 'playing
   return r.playing ? 'running' : 'paused'
 }
 
-/** Two playbooks that differ only in node positions replay identically (ruling R24). */
+/**
+ * Two playbooks that differ only in node positions (ruling R24), the playbook name or node labels (M2) replay
+ * identically: none of these reach the engine's evaluation, so a rename keeps the replay results.
+ */
 export function sameGraph(a: Playbook, b: Playbook): boolean {
   if (a === b) return true
-  const strip = (p: Playbook) => JSON.stringify({ ...p, nodes: p.nodes.map(({ position: _p, ...n }) => n) })
+  const strip = (p: Playbook) => JSON.stringify({ ...p, name: '', nodes: p.nodes.map(({ position: _p, label: _l, ...n }) => n) })
   return strip(a) === strip(b)
 }
 

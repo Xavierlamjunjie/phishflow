@@ -263,12 +263,29 @@ describe('store: R24, moving a node keeps the replay', () => {
     }
   })
 
-  it('sameGraph ignores positions only', () => {
+  it('sameGraph ignores positions, the playbook name and node labels (M2), nothing else', () => {
     const a = base()
     const moved = { ...a, nodes: a.nodes.map((n) => ({ ...n, position: { x: n.position.x + 16, y: n.position.y } })) }
     expect(sameGraph(a, moved)).toBe(true)
     const relabelled = { ...a, nodes: a.nodes.map((n, i) => (i === 0 ? { ...n, label: 'X' } : n)) }
-    expect(sameGraph(a, relabelled)).toBe(false)
+    expect(sameGraph(a, relabelled)).toBe(true)
+    expect(sameGraph(a, { ...a, name: 'Renamed' })).toBe(true)
+    expect(sameGraph(a, { ...a, nodes: a.nodes.map((n, i) => (i === 0 ? { ...n, durationMin: 9 } : n)) })).toBe(false)
+    expect(sameGraph(a, { ...a, id: 'other' })).toBe(false)
+  })
+
+  it('M2: renaming the playbook or a node keeps the replay results and the clock', async () => {
+    S().setScenario('assume-breach')
+    await S().runReplay({ play: false })
+    S().step(); S().step()
+    const out = S().replay.output
+    S().renamePlaybook('Renamed playbook')
+    S().updateNode('headers', { label: 'Headers (renamed)' })
+    expect(S().playbook.name).toBe('Renamed playbook')
+    expect(S().replay.output).toBe(out)
+    expect(S().replay.clockMin).toBe(12)
+    S().undo()
+    expect(S().replay.output).toBe(out)
   })
 
   it('a move while the AI resolves does not discard the replay', async () => {
