@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import { ArrowRight, ShieldCheck, ShieldX, X } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
 import { simulate, type ReplayResult } from '@/domain/replay'
-import { resolveTriage } from '@/ai/provider'
 import type { CaseFile, Playbook, TriageResult } from '@/domain/types'
 import actualJson from '@/playbooks/actual-2016.json'
 import improvedJson from '@/playbooks/improved-credential-phish.json'
@@ -111,7 +110,8 @@ export function ComparePanel() {
   useEffect(() => {
     if (replayAi || own?.key === key) return
     let live = true
-    void resolveTriage(caseFile, aiMode).then((r) => { if (live) setOwn({ key, triage: r.triage }) })
+    // Through the store, so a live answer lands in the R28 cache and the next Replay reuses it.
+    void useAppStore.getState().resolveAi().then((r) => { if (live) setOwn({ key, triage: r.triage }) })
     return () => { live = false }
   }, [replayAi, own, key, caseFile, aiMode])
   const ai = replayAi?.triage ?? (own?.key === key ? own.triage : null)

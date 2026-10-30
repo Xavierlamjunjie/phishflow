@@ -200,13 +200,16 @@ export function Canvas() {
   // Home view once the pane has a size; Fit view returns to it (R21: centre, never shrink below zoom 1).
   const home = useMemo(() => (width && height ? homeViewport(playbook, graph.edges, width, height) : null), [playbook, graph.edges, width, height])
   // Placed once per playbook: on start, and when another playbook replaces it (Compare's "Open on canvas").
+  // A loaded file is placed too, even one with the same id.
+  const loadSeq = useAppStore((s) => s.loadSeq)
   const placed = useRef<string | null>(null)
   useEffect(() => {
-    if (home && placed.current !== playbook.id) {
-      placed.current = playbook.id
+    const key = `${playbook.id}#${loadSeq}`
+    if (home && placed.current !== key) {
+      placed.current = key
       void setViewport(home.viewport)
     }
-  }, [home, playbook.id, setViewport])
+  }, [home, playbook.id, loadSeq, setViewport])
 
   // Follow the token: when a new node starts running, pan (never zoom) just enough to keep it in view.
   const active = facts && run !== 'ready' ? playbook.nodes.find((n) => facts.nodeLook(n.id) === 'running')?.id ?? null : null

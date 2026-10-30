@@ -73,7 +73,19 @@ export interface ReplayState {
 
 export interface AppState {
   playbook: Playbook; selectedNodeId: string | null; caseFile: CaseFile; scenarioId: string;
-  aiMode: AiMode; bridge: { up: boolean; detail: string };
+  aiMode: AiMode;
+  /** The bridge's last health check (polled every BRIDGE_POLL_MS); checked=false until the first answer. */
+  bridge: BridgeStatus;
+  /**
+   * Ruling R28: the live AI result for one case and mode, so later replays (and Compare) reuse it instead of
+   * asking Claude Code again. Only a genuine live answer is kept; switching Live AI off and on, or a different
+   * case, starts over.
+   */
+  aiCache: { key: string; result: ResolvedTriage } | null;
+  /** Counts loaded files, so the canvas re-centres on a load even when the file keeps the same playbook id. */
+  loadSeq: number;
+  /** The last ResolvedTriage.reason (replay or Compare), for the status pill's tooltip. */
+  lastAiReason: string | null;
   replay: ReplayState;
   compareOpen: boolean;
   /** Snapshot history of `playbook` for undo/redo (max HISTORY_MAX entries each way). */
@@ -81,7 +93,13 @@ export interface AppState {
   /** Step palette: 232px expanded or the 40px icon rail. */
   paletteOpen: boolean;
 
-  setPlaybook(p: Playbook): void; addNode(kind: NodeKind, position: XY): void;
+  setPlaybook(p: Playbook): void;
+  /** Replace the playbook with a loaded file: undoable, clears the selection and the replay. */
+  loadPlaybook(p: Playbook): void;
+  setBridge(b: { up: boolean; detail: string }): void;
+  /** The AI triage for the current case and mode, through the R28 cache. */
+  resolveAi(): Promise<ResolvedTriage>;
+  addNode(kind: NodeKind, position: XY): void;
   updateNode(id: string, patch: Partial<Omit<PlaybookNode, 'id' | 'kind'>>): void; removeNodes(ids: string[]): void;
   connect(source: string, target: string, branch?: Verdict): void; removeEdges(ids: string[]): void;
   /** Move several nodes as one undoable edit (a drag of a selection). */
@@ -101,6 +119,12 @@ export interface AppState {
   togglePalette(): void;
   undo(): void; redo(): void;
 }
+
+export interface BridgeStatus { up: boolean; detail: string; checked: boolean }
+export const BRIDGE_POLL_MS = 15_000
+
+/** The R28 cache key: one case, one AI mode. */
+export const aiCacheKey = (caseId: string, mode: AiMode) => `${caseId}|${mode}`
 
 const IDLE_REPLAY: ReplayState = { output: null, ai: null, clockMin: CLOCK_READY, playing: false, speed: 1, resolving: false }
 /** What every graph edit does to the replay: no result, back to Ready (speed is kept). */
@@ -139,13 +163,19 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       replay: sameGraph(p, s.playbook) ? s.replay : cleared(s.replay) })
   }
 
+  /** Bumped whenever Live AI is switched, so a request started before the switch never fills the cache after it. */
+  let aiGen = 0
+
   return {
     playbook: loadAutosave() ?? IMPROVED_PLAYBOOK,
     selectedNodeId: null,
     caseFile: CASE_FILE,
     scenarioId: prefs.scenarioId,
     aiMode: 'offline',
-    bridge: { up: false, detail: 'Not checked' },
+    bridge: { up: false, detail: 'Not checked yet', checked: false },
+    aiCache: null,
+    loadSeq: 0,
+    lastAiReason: null,
     replay: IDLE_REPLAY,
     compareOpen: false,
     history: { past: [], future: [] },
@@ -155,6 +185,37 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       edit(() => p)
       const s = get()
       if (s.selectedNodeId !== null && !s.playbook.nodes.some((n) => n.id === s.selectedNodeId)) set({ selectedNodeId: null })
+    },
+
+    loadPlaybook: (p) => {
+      const s = get()
+      set({
+        playbook: p,
+        history: { past: [...s.history.past, s.playbook].slice(-HISTORY_MAX), future: [] },
+        selectedNodeId: null,
+        replay: cleared(s.replay),
+        loadSeq: s.loadSeq + 1,
+      })
+    },
+
+    setBridge: (b) => set({ bridge: { up: b.up, detail: b.detail, checked: true } }),
+
+    resolveAi: async () => {
+      const { caseFile, aiMode, aiCache } = get()
+      const key = aiCacheKey(caseFile.id, aiMode)
+      if (aiMode === 'live' && aiCache?.key === key) {
+        const reused = { ...aiCache.result, reason: `${aiCache.result.reason}, reused from the first live replay` }
+        set({ lastAiReason: reused.reason })
+        return reused
+      }
+      const gen = aiGen
+      const result = await resolveTriage(caseFile, aiMode)
+      // Only a real Claude Code answer is worth keeping: a fallback should be retried once the bridge is back.
+      if (aiMode === 'live' && result.triage.provider === 'claude-code' && gen === aiGen && get().caseFile.id === caseFile.id) {
+        set({ aiCache: { key, result } })
+      }
+      if (gen === aiGen) set({ lastAiReason: result.reason })
+      return result
     },
 
     addNode: (kind, position) => {
@@ -238,19 +299,21 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     setAiMode: (m) => {
       const s = get()
       if (m === s.aiMode) return
-      set({ aiMode: m, replay: { ...cleared(s.replay), ai: null } })
+      aiGen++
+      set({ aiMode: m, aiCache: null, replay: { ...cleared(s.replay), ai: null } })
     },
 
     runReplay: async (opts) => {
       const start = get()
       if (start.replay.resolving) return
       const { playbook, caseFile, scenarioId, aiMode } = start
+      const gen = aiGen
       set({ replay: { ...start.replay, resolving: true, playing: false } })
-      const ai = await resolveTriage(caseFile, aiMode)
+      const ai = await get().resolveAi()
       const now = get()
       // The graph, scenario or AI mode changed while the AI resolved: this result would be stale. A move only
       // (R24) is not a change; simulate the current playbook so the result matches what is on screen.
-      if (!sameGraph(now.playbook, playbook) || now.scenarioId !== scenarioId || now.aiMode !== aiMode) {
+      if (!sameGraph(now.playbook, playbook) || now.scenarioId !== scenarioId || now.aiMode !== aiMode || gen !== aiGen) {
         set({ replay: { ...now.replay, resolving: false } })
         return
       }

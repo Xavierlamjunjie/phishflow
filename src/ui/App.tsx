@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import { toast } from 'sonner'
 import { Toaster } from '@/ui/components/ui/sonner'
+import { TooltipProvider } from '@/ui/components/ui/tooltip'
+import { useBridgePolling } from '@/ui/useBridge'
 import { LayoutPreview } from '@/ui/LayoutPreview'
 import { TokensPreview } from '@/ui/TokensPreview'
 import { flushAutosave, useAppStore } from '@/state/store'
@@ -143,6 +145,7 @@ function Editor() {
   useFlushOnHide()
   useReplayDriver()
   useIssueToasts()
+  useBridgePolling()
   const compareOpen = useAppStore((s) => s.compareOpen)
   const paletteOpen = useAppStore((s) => s.paletteOpen)
   const togglePalette = useAppStore((s) => s.togglePalette)
@@ -182,7 +185,9 @@ export function App() {
   if (params.has('layout')) return <LayoutPreview />
   return (
     <ReactFlowProvider>
-      <Editor />
+      <TooltipProvider delayDuration={300}>
+        <Editor />
+      </TooltipProvider>
     </ReactFlowProvider>
   )
 }

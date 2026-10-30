@@ -1,16 +1,22 @@
 // Top bar (DESIGN.md: one row, reserved widths). The frame, the identity group, the replay centre group (controls,
 // case clock, state chip) and the AI provenance pill are shared with the ?layout preview, which renders them
-// without handlers. The File menu (Save, Load, Export SOP) is Task 13.
-import { useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Columns2, Pause, Play, RotateCcw, StepForward } from 'lucide-react'
+// without handlers. The editor's right group adds the Live AI switch, the bridge status pill and the File menu.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { ChevronDown, Columns2, FileDown, FileText, FolderOpen, Pause, Play, RotateCcw, StepForward } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
+} from '@/ui/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/components/ui/tooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/ui/select'
 import { Switch } from '@/ui/components/ui/switch'
 import type { TriageResult } from '@/domain/types'
-import { runStateOf, useAppStore, type Speed } from '@/state/store'
+import { runStateOf, useAppStore, type BridgeStatus, type Speed } from '@/state/store'
 import type { RunState } from '@/ui/replayFacts'
 import { bandLabel, cap, providerName, scenarioShort, t3 } from '@/ui/vocab'
-import { useShownAi } from '@/ui/useReplay'
+import { exportSopFile, loadPlaybookFile, savePlaybookFile } from '@/ui/fileActions'
+import { refreshBridge } from '@/ui/useBridge'
 
 export function TopBarFrame({ left, centre, right }: { left: ReactNode; centre?: ReactNode; right?: ReactNode }) {
   return (
@@ -206,23 +212,144 @@ function EditorReplayControls() {
   )
 }
 
-function EditorRight() {
+/* ---------- the editor's right group: Live AI · bridge status · Compare · File ---------- */
+
+export interface BridgePillText { text: string; connected: boolean; uses: string }
+
+/**
+ * The status pill's words. Connected: "Claude Code connected". Down: "Bridge offline · cached" (or heuristic,
+ * for a case with no cached result). `uses` says where the next replay's triage comes from.
+ */
+export function bridgePillText(bridge: BridgeStatus, live: boolean, hasCache: boolean): BridgePillText {
+  const fb = hasCache ? 'cached' : 'heuristic'
+  const offlineUse = hasCache ? 'the cached result' : 'the heuristic score'
+  if (!bridge.checked) return { text: 'Checking bridge…', connected: false, uses: live ? 'Claude Code if the bridge answers' : offlineUse }
+  if (bridge.up) return { text: 'Claude Code connected', connected: true, uses: live ? 'Claude Code, live' : `${offlineUse} (Live AI is off)` }
+  const text = bridge.detail.startsWith('Bridge up') ? `Claude Code not found · ${fb}` : `Bridge offline · ${fb}`
+  return { text, connected: false, uses: live ? `${offlineUse} (fallback)` : offlineUse }
+}
+
+/**
+ * The bridge status pill (DESIGN.md: the AI provenance pill, max 208px, truncates). Connected: a filled ink dot;
+ * offline or checking: a hollow neutral ring, so the state never rests on colour alone and never uses amber or
+ * green (warm means outcome). The tooltip names the bridge state, what the replay uses and the last resolve reason.
+ */
+function BridgePill() {
+  const bridge = useAppStore((s) => s.bridge)
+  const live = useAppStore((s) => s.aiMode === 'live')
+  const hasCache = useAppStore((s) => s.caseFile.cachedAi !== undefined)
+  const reason = useAppStore((s) => s.lastAiReason)
+  const p = bridgePillText(bridge, live, hasCache)
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} data-testid="ai-pill" aria-label={`AI status: ${p.text}`}
+          className="flex h-7 max-w-[var(--pf-ai-pill-max-w)] min-w-0 shrink items-center gap-1.5 rounded-[var(--pf-radius-control)] border border-line px-2 text-xs text-ink-2">
+          <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${p.connected ? 'bg-ink' : 'border border-neutral'}`} />
+          <span data-measure="ai-pill" className="truncate">{p.text}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="end" data-testid="ai-pill-tooltip">
+        <span className="flex flex-col gap-1">
+          <span className="font-semibold text-ink">{bridge.checked ? bridge.detail : 'Checking the local bridge'}</span>
+          <span>Replay uses {p.uses}.</span>
+          <span>Last result: {reason ?? 'none yet. Press Replay.'}</span>
+          <span className="text-ink-3">AI triage is advisory only; a person decides.</span>
+        </span>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function LiveAiSwitch() {
   const aiMode = useAppStore((s) => s.aiMode)
-  const resolved = useAppStore((s) => s.replay.ai)
-  const ai = useShownAi()
-  const compareOpen = useAppStore((s) => s.compareOpen)
-  const { setAiMode, toggleCompare } = useAppStore.getState()
+  const bridge = useAppStore((s) => s.bridge)
+  const hasCache = useAppStore((s) => s.caseFile.cachedAi !== undefined)
+  const down = bridge.checked && !bridge.up
+  const fb = hasCache ? 'the cached result' : 'the heuristic score'
+  // The switch stays usable with the bridge down; it says it will fall back instead.
+  const hint = down
+    ? `The bridge is offline, so a Live AI replay falls back to ${fb}. Start the bridge to ask Claude Code.`
+    : 'Ask Claude Code through the local bridge when the replay runs. Falls back to the cached result, then the heuristic.'
+  const onChange = (v: boolean) => {
+    useAppStore.getState().setAiMode(v ? 'live' : 'offline')
+    if (!v) return
+    void refreshBridge()
+    if (down) toast('Bridge offline', { id: 'live-ai', description: `Live AI will fall back to ${fb} until Claude Code connects.` })
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 pr-1 pl-0.5 text-xs text-ink-2" data-testid="live-ai" data-fallback={down || undefined}>
+          <Switch size="sm" checked={aiMode === 'live'} onCheckedChange={onChange} aria-label="Live AI" aria-description={hint} />
+          Live AI
+        </label>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" data-testid="live-ai-hint">{hint}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+const MOD = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+'
+const shortcut = 'font-mono text-2xs tracking-normal text-ink-3'
+
+/** File (ghost, with a chevron): Save, Load and Export SOP. Ctrl+S saves and Ctrl+O loads, even from a field. */
+function FileMenu() {
+  const input = useRef<HTMLInputElement>(null)
+  const openLoad = () => input.current?.click()
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      const k = e.key.toLowerCase()
+      if (k === 's') { e.preventDefault(); if (!e.repeat) savePlaybookFile() }
+      else if (k === 'o') { e.preventDefault(); if (!e.repeat) input.current?.click() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   return (
     <>
-      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-xs text-ink-2"
-        title="Ask Claude Code through the local bridge when the replay runs. Falls back to the cached result, then the heuristic.">
-        <Switch size="sm" checked={aiMode === 'live'} onCheckedChange={(v) => setAiMode(v ? 'live' : 'offline')} aria-label="Live AI" />
-        Live AI
-      </label>
-      <AiPill ai={ai} live={aiMode === 'live'} detail={resolved?.reason} />
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="ghost" className="text-ink-2 data-[state=open]:bg-hover data-[state=open]:text-ink">
+            File<ChevronDown data-icon="inline-end" className="text-ink-3" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-[188px] rounded-[var(--pf-radius-panel)] border border-line bg-overlay shadow-[var(--pf-shadow-overlay)] ring-0">
+          <DropdownMenuItem onSelect={() => savePlaybookFile()} className="text-xs">
+            <FileDown />Save playbook<DropdownMenuShortcut className={shortcut}>{MOD}S</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={openLoad} className="text-xs">
+            <FolderOpen />Load playbook…<DropdownMenuShortcut className={shortcut}>{MOD}O</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator className="bg-line" />
+          <DropdownMenuItem onSelect={() => exportSopFile()} className="text-xs">
+            <FileText />Export SOP<DropdownMenuShortcut className={shortcut}>.md</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <input ref={input} type="file" accept=".json,application/json" hidden data-testid="load-input" aria-label="Load playbook file"
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0]
+          e.currentTarget.value = '' // so the same file can be loaded again
+          if (file) void loadPlaybookFile(file)
+        }} />
+    </>
+  )
+}
+
+function EditorRight() {
+  const compareOpen = useAppStore((s) => s.compareOpen)
+  const { toggleCompare } = useAppStore.getState()
+  return (
+    <>
+      <LiveAiSwitch />
+      <BridgePill />
       <Button size="sm" variant="ghost" className="text-ink-2 aria-pressed:bg-hover aria-pressed:text-ink" aria-pressed={compareOpen} onClick={toggleCompare}>
-        <Columns2 />Compare
+        {/* Below 1360px the icon goes, so the pill keeps its words at 1280 (Task 13 measurement). */}
+        <Columns2 className="max-[1359px]:hidden" />Compare
       </Button>
+      <FileMenu />
     </>
   )
 }
