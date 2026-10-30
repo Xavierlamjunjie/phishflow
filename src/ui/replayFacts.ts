@@ -1,7 +1,7 @@
 // Replay facts derived from the engine result and gated by the case clock (DESIGN.md: execution state is not a
 // result; the reveal rule; lead time vs countdown). Shared by the inspector and the ?layout preview, so both read
 // one set of rules. Pure: no React, no store.
-import { CONTROL_LABEL, type ReplayResult, type TimelineEvent } from '@/domain/replay'
+import { CONTROL_LABEL, replayEnd, type ReplayResult, type TimelineEvent } from '@/domain/replay'
 import type { AttackStep, CaseFile, ControlId, NodeStatus } from '@/domain/types'
 import type { NodeLook } from '@/ui/PlaybookNodeView'
 
@@ -73,17 +73,14 @@ export interface ReplayFacts {
 /** The next attack step: its time, or null with waiting:'verdict' when the click still waits on the verdict. */
 export type NextStep = { step: AttackStep; at: number; waiting?: undefined } | { step: AttackStep; at: null; waiting: 'verdict' }
 
-/** The last engine event's case time: the clock value at which a replay is complete. */
-export const lastEventOf = (r: ReplayResult) => (r.events.length ? Math.max(...r.events.map((e) => e.tMin)) : 0)
-
 /**
  * scenarioId: the scenario the result was simulated for. When its click waits on the verdict (onBenignVerdict),
  * the click and every step timed after it have no time on screen until a verdict has reached the user (R26).
  * Omitted: the click time is treated as fixed.
  */
-export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: number, complete = clock >= lastEventOf(result), scenarioId?: string): ReplayFacts {
+export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: number, complete = clock >= replayEnd(result), scenarioId?: string): ReplayFacts {
   const R = result
-  const lastEvent = lastEventOf(R)
+  const lastEvent = replayEnd(R)
   const stepById = (id: string) => caseFile.attackChain.find((s) => s.id === id)!
   const attackEvents = R.events.filter((e) => e.side === 'attack')
   const stepEvent = (id: string) => attackEvents.find((e) => e.stepId === id)

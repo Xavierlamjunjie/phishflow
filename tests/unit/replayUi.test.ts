@@ -108,3 +108,17 @@ describe('follow the token (R21: pan, never zoom)', () => {
     expect(panToShow({ x: -400, y: 0, zoom: 1 }, { x: 100, y: 100, w: 216, h: 124 }, 1000, 600)).toEqual({ x: -76, y: 0, zoom: 1 })
   })
 })
+
+describe('M6: one replayEnd for the store and the facts', () => {
+  it('the store, the facts and the domain agree on the end of a replay', async () => {
+    const domain = await import('../../src/domain/replay')
+    const store = await import('../../src/state/store')
+    const facts = await import('../../src/ui/replayFacts')
+    const R = simulate(PB(), CASE, 'assume-breach', AI)
+    expect(store.replayEnd).toBe(domain.replayEnd)
+    expect(domain.replayEnd(R)).toBe(120)
+    expect(domain.replayEnd(null)).toBe(0)
+    expect(replayFacts(CASE, R as never, 0).lastEvent).toBe(120)
+    expect('lastEventOf' in facts).toBe(false)
+  })
+})

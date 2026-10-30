@@ -9,7 +9,7 @@ import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, FileText, Hourglass, Timer, UserRoundCheck, X } from 'lucide-react'
 import { Switch } from '@/ui/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/ui/select'
-import type { ReplayOutput, ReplayResult } from '@/domain/replay'
+import { replayEnd, type ReplayOutput, type ReplayResult } from '@/domain/replay'
 import { NODE_TYPES } from '@/domain/nodeTypes'
 import { effectiveDuration } from '@/domain/evaluators'
 import { combineEvidence } from '@/domain/evidence'
@@ -18,7 +18,7 @@ import { Glyph, KIND_ICON, PHASE, STATUS, bandLabel, cap, nodeCodes, t, tagKey, 
 import { isResolved as resolved, type NodeLook } from '@/ui/PlaybookNodeView'
 import { issueText } from '@/ui/replayView'
 import {
-  controlLabels as labels, controlText, evidenceAt, lastEventOf, mins, replayFacts, stepEventName, stepShort, stepWaitName,
+  controlLabels as labels, controlText, evidenceAt, mins, replayFacts, stepEventName, stepShort, stepWaitName,
   type ReplayFacts,
 } from '@/ui/replayFacts'
 import {
@@ -766,8 +766,8 @@ export function Inspector({ playbook, caseFile, selectedNodeId, output, clock, c
   const facts = useMemo(
     () => {
       if (!result) return null
-      const at = clock ?? lastEventOf(result)
-      return replayFacts(caseFile, result, at, complete ?? at >= lastEventOf(result), scenarioId)
+      const at = clock ?? replayEnd(result)
+      return replayFacts(caseFile, result, at, complete ?? at >= replayEnd(result), scenarioId)
     },
     [caseFile, result, clock, complete, scenarioId],
   )

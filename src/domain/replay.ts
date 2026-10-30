@@ -14,6 +14,12 @@ export interface ReplayResult { ok: true;
   events: TimelineEvent[]; warnings: GraphIssue[] }
 export type ReplayOutput = ReplayResult | { ok: false; issues: GraphIssue[] }
 
+/** The case time a replay completes at: its last engine event (0 for no events or no result). */
+export function replayEnd(output: ReplayOutput | null | undefined): number {
+  if (!output?.ok || output.events.length === 0) return 0
+  return Math.max(...output.events.map((e) => e.tMin))
+}
+
 const BLOCKING = new Set<GraphIssue['code']>(['no-entry', 'multiple-entries', 'cycle', 'dangling-edge'])
 
 export const CONTROL_LABEL: Record<ControlId, string> = {

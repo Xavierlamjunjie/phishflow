@@ -1,6 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { NODE_TYPES } from '../domain/nodeTypes'
-import { simulate, type ReplayOutput } from '../domain/replay'
+import { replayEnd, simulate, type ReplayOutput } from '../domain/replay'
 import { fallbackTriage, resolveTriage, type AiMode, type ResolvedTriage } from '../ai/provider'
 import type { CaseFile, NodeKind, Playbook, PlaybookEdge, PlaybookNode, Verdict } from '../domain/types'
 import caseJson from '../cases/podesta-2016.json'
@@ -27,11 +27,8 @@ export const CLOCK_RATE_MIN_PER_S = 4
 /** Clock value before the first event: Ready, nothing has happened on screen. */
 export const CLOCK_READY = -1
 
-/** The case time a replay completes at: its last engine event (0 for no events or no result). */
-export function replayEnd(output: ReplayOutput | null): number {
-  if (!output?.ok || output.events.length === 0) return 0
-  return Math.max(...output.events.map((e) => e.tMin))
-}
+/** The case time a replay completes at (one definition, in the domain: M6). */
+export { replayEnd }
 
 /** The clock after dtMs of real time at a speed, never past the end. */
 export function advanceClock(clockMin: number, dtMs: number, speed: Speed, end: number): number {

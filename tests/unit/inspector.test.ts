@@ -7,7 +7,8 @@ import type { CaseFile, NodeKind, Playbook, PlaybookNode } from '../../src/domai
 import {
   configControls, configFields, parseDuration, parseNumber, parseTag, provenanceCounts,
 } from '../../src/ui/inspectorFields'
-import { controlText, evidenceBefore, lastEventOf, replayFacts } from '../../src/ui/replayFacts'
+import { controlText, evidenceBefore, replayFacts } from '../../src/ui/replayFacts'
+import { replayEnd } from '../../src/domain/replay'
 
 const CASE = caseJson as unknown as CaseFile
 const PB = improved as unknown as Playbook
@@ -104,7 +105,7 @@ describe('replayFacts: clock-gated facts (DESIGN.md reveal rule)', () => {
   })
   it('complete: containment caught, verdict too late for the link click', () => {
     const r = run()
-    const f = replayFacts(CASE, r, lastEventOf(r))
+    const f = replayFacts(CASE, r, replayEnd(r))
     expect(f.complete).toBe(true)
     expect(f.nodeLook('contain')).toBe('caught')
     expect(f.nodeLook('verdict')).toBe('too-late')

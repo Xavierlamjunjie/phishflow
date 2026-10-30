@@ -16,7 +16,7 @@ import { Position, ReactFlow, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ChevronDown, Columns2, FileText } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
-import { simulate, type ReplayResult } from '@/domain/replay'
+import { replayEnd, simulate, type ReplayResult } from '@/domain/replay'
 import type { CaseFile, Playbook, PlaybookNode } from '@/domain/types'
 import caseJson from '@/cases/podesta-2016.json'
 import playbookJson from '@/playbooks/improved-credential-phish.json'
@@ -42,7 +42,7 @@ const PLAYBOOK = playbookJson as unknown as Playbook
 const SIM = simulate(PLAYBOOK, CASE, SCENARIO, CASE.cachedAi!)
 const R = SIM.ok ? SIM : null
 
-const LAST_EVENT = R ? Math.max(...R.events.map((e) => e.tMin)) : 0
+const LAST_EVENT = replayEnd(R)
 const RUN: RunState = (() => {
   const s = q.get('state')
   if (s === 'ready' || s === 'running' || s === 'paused' || s === 'complete') return s
