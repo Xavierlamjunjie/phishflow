@@ -158,11 +158,17 @@ describe('store: replay clock (case minutes)', () => {
     expect(S().replay.clockMin).toBe(0)
     expect(S().replay.playing).toBe(true)
     expect(runStateOf(S().replay)).toBe('running')
+    // R27: T+0 to T+5 is idle (nothing within 5 min until the click at T+10), so it runs at 4x: 312.5 ms. Then the
+    // click arrives at 1x (5 min in 1.25 s); 0.9375 s are left at T+10.
+    S().tick(1562.5)
+    expect(S().replay.clockMin).toBeCloseTo(10)
+    // Inside the human verdict (T+62 to T+87) a node is running, so the clock runs at the plain rate.
+    useAppStore.setState({ replay: { ...S().replay, clockMin: 62 } })
     S().tick(2500) // 2.5 s at 1x = 10 case minutes
-    expect(S().replay.clockMin).toBe(10)
+    expect(S().replay.clockMin).toBeCloseTo(72)
     S().setSpeed(4)
-    S().tick(1000) // 16 minutes at 4x
-    expect(S().replay.clockMin).toBe(26)
+    S().tick(200) // 0.2 s at 4x = 3.2 case minutes
+    expect(S().replay.clockMin).toBeCloseTo(75.2)
     S().tick(60_000)
     expect(S().replay.clockMin).toBe(120)
     expect(S().replay.playing).toBe(false)
@@ -171,14 +177,15 @@ describe('store: replay clock (case minutes)', () => {
 
   it('pause stops the clock; tick does nothing while paused; play resumes', async () => {
     await runAssumeBreach()
+    useAppStore.setState({ replay: { ...S().replay, clockMin: 62 } }) // inside the human verdict: plain rate
     S().tick(1000)
     S().pause()
     expect(runStateOf(S().replay)).toBe('paused')
     S().tick(5000)
-    expect(S().replay.clockMin).toBe(4)
+    expect(S().replay.clockMin).toBeCloseTo(66)
     S().play()
     S().tick(1000)
-    expect(S().replay.clockMin).toBe(8)
+    expect(S().replay.clockMin).toBeCloseTo(70)
   })
 
   it('step pauses and jumps to the next event time; reset goes back to Ready and keeps the result', async () => {

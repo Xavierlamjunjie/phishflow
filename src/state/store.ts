@@ -20,8 +20,9 @@ export type Speed = 1 | 2 | 4
 /* ---------- the replay clock (case minutes from delivery) ---------- */
 
 /**
- * Case minutes per real second at 1x. The improved playbook's assume-breach race ends at T+120, so it plays in
- * 30 s at 1x (15 s at 2x, 7.5 s at 4x); the 2016 workflow's historical breach (T+195) takes about 49 s at 1x.
+ * Case minutes per real second at 1x, while something is happening. Idle stretches fast-forward (R27), so every
+ * shipped replay takes at most 35 s at 1x: improved 23 s (assume breach, T+120) and 20 s (historical, T+107), the
+ * 2016 workflow 17 s (assume breach, T+140) and 20 s (historical, T+195). See tests/unit/fastForward.test.ts.
  */
 export const CLOCK_RATE_MIN_PER_S = 4
 /** Clock value before the first event: Ready, nothing has happened on screen. */
@@ -34,6 +35,42 @@ export { replayEnd }
 export function advanceClock(clockMin: number, dtMs: number, speed: Speed, end: number): number {
   if (!(dtMs > 0)) return Math.min(clockMin, end)
   return Math.min(end, Math.max(0, clockMin) + (dtMs / 1000) * CLOCK_RATE_MIN_PER_S * speed)
+}
+
+/* ---------- R27: fast-forward idle stretches ---------- */
+
+/** Idle stretches run at this multiple of the current speed. */
+export const FAST_FORWARD = 4
+/** The fast-forward stops this many case-minutes before the next event, which then arrives at the normal pace. */
+export const FAST_FORWARD_LEAD_MIN = 5
+
+/**
+ * The clock after dtMs of real time (R27). When no node is running and no event (an engine event or a node
+ * starting) falls within the next FAST_FORWARD_LEAD_MIN case-minutes, the clock runs at FAST_FORWARD x the
+ * speed until that lead before the next event; otherwise at the speed. Continuous, and no event is jumped: the
+ * fast stretch always ends short of the next event. Never past the end.
+ */
+export function advanceReplayClock(output: ReplayOutput | null, clockMin: number, dtMs: number, speed: Speed): number {
+  const end = replayEnd(output)
+  if (!output?.ok) return Math.min(clockMin, end)
+  const marks = [...output.events.map((e) => e.tMin),
+    ...Object.values(output.nodeResults).flatMap((r) => (r.startMin === null ? [] : [r.startMin])), end]
+  const running = Object.values(output.nodeResults)
+    .filter((r): r is typeof r & { startMin: number; endMin: number } => r.startMin !== null && r.endMin !== null && r.endMin > r.startMin)
+  const rate = (CLOCK_RATE_MIN_PER_S * speed) / 1000 // case minutes per real ms
+  let c = Math.max(0, clockMin)
+  let ms = dtMs > 0 ? dtMs : 0
+  while (ms > 0 && c < end) {
+    const next = Math.min(...marks.filter((m) => m > c), end)
+    const busy = running.some((r) => r.startMin <= c && c < r.endMin)
+    const fastUntil = next - FAST_FORWARD_LEAD_MIN
+    const fast = !busy && fastUntil > c
+    const r = fast ? rate * FAST_FORWARD : rate
+    const stop = fast ? fastUntil : next
+    const need = (stop - c) / r
+    if (ms < need) { c += ms * r; ms = 0 } else { c = stop; ms -= need }
+  }
+  return Math.min(c, end)
 }
 
 /** The first engine event time strictly after the clock (compared unfloored); the end when none is left. */
@@ -440,7 +477,8 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       const r = get().replay
       if (!r.playing || !r.output?.ok) return
       const end = replayEnd(r.output)
-      const clockMin = advanceClock(r.clockMin, dtMs, r.speed, end)
+      // R27: idle stretches fast-forward; the clock stays continuous and stops short of every event.
+      const clockMin = advanceReplayClock(r.output, r.clockMin, dtMs, r.speed)
       set({ replay: { ...r, clockMin, playing: clockMin < end } })
     },
 
