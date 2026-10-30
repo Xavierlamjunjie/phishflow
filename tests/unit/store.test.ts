@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import improved from '../../src/playbooks/improved-credential-phish.json'
+import actual from '../../src/playbooks/actual-2016.json'
 import {
   CLOCK_RATE_MIN_PER_S, CLOCK_READY, advanceClock, nextEventTime, replayEnd, runStateOf, sameGraph, useAppStore,
 } from '../../src/state/store'
@@ -124,9 +125,18 @@ describe('store: replay clock (case minutes)', () => {
     return out
   }
 
-  it('the improved assume-breach race takes 30 s at 1x (inside the 25-40 s brief)', () => {
+  it('I8: the replays end at their last engine event: improved 120 / 107, 2016 workflow 140 / 195', async () => {
     expect(CLOCK_RATE_MIN_PER_S).toBe(4)
-    expect(120 / CLOCK_RATE_MIN_PER_S).toBe(30)
+    const ends: Record<string, number> = {}
+    for (const [name, p] of [['improved', base()], ['actual', structuredClone(actual) as unknown as Playbook]] as const) {
+      for (const sc of ['assume-breach', 'historical']) {
+        S().setPlaybook(p)
+        S().setScenario(sc)
+        await S().runReplay({ play: false })
+        ends[`${name}/${sc}`] = replayEnd(S().replay.output)
+      }
+    }
+    expect(ends).toEqual({ 'improved/assume-breach': 120, 'improved/historical': 107, 'actual/assume-breach': 140, 'actual/historical': 195 })
   })
 
   it('pure helpers: advanceClock scales by speed and clamps at the end; nextEventTime walks event times', async () => {
