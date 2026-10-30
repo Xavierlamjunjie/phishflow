@@ -3,11 +3,11 @@
 // drag end, connects, deletes and drops from the palette. During a replay the nodes and edges take their
 // clock-gated looks (shared replayView rules), the active edge carries the token, and the view follows the token
 // at zoom 1 by panning (R21: never by shrinking).
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import {
   Background, BackgroundVariant, ControlButton, Controls, MiniMap, ReactFlow, applyNodeChanges, useConnection,
   useReactFlow, useStore, type Connection, type EdgeChange, type IsValidConnection, type Node, type NodeChange,
-  type OnDelete, type Viewport,
+  type Viewport,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Maximize } from 'lucide-react'
@@ -83,6 +83,12 @@ export function homeViewport(p: Playbook, edges: PlaybookFlowEdge[], width: numb
   return { viewport: { x, y, zoom: 1 }, showMinimap }
 }
 
+/** Ctrl (Cmd on a Mac) or Shift adds a clicked node to the selection; Shift-drag on the pane draws a box. */
+const MULTI_SELECT_KEYS = ['Control', 'Meta', 'Shift']
+
+const isTypingTarget = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || t.closest('input, textarea, select, button, [role="combobox"], .nokey') !== null)
+
 const snap = (v: number) => Math.round(v / GRID) * GRID
 
 /** Token travel per edge at 1x (DESIGN.md, --pf-dur-token). */
@@ -110,12 +116,12 @@ export function panToShow(vp: Viewport, box: { x: number; y: number; w: number; 
 
 export function Canvas() {
   const playbook = useAppStore((s) => s.playbook)
-  const selectedNodeId = useAppStore((s) => s.selectedNodeId)
+  const selectedNodeIds = useAppStore((s) => s.selectedNodeIds)
   const ai = useShownAi()
   const { output, facts, run } = useReplayView()
   const speed = useAppStore((s) => s.replay.speed)
   const reduced = useReducedMotion()
-  const { select, moveNodes, connect, removeNodes, removeEdges, addNode } = useAppStore.getState()
+  const { select, applySelection, moveNodes, connect, removeElements, addNode } = useAppStore.getState()
   const { screenToFlowPosition, setViewport, getViewport } = useReactFlow<PlaybookFlowNode, PlaybookFlowEdge>()
   const width = useStore((s) => s.width)
   const height = useStore((s) => s.height)
@@ -130,11 +136,12 @@ export function Canvas() {
   // Local React Flow nodes: store-derived data plus React Flow's own internals (measured, dragging).
   const [nodes, setNodes] = useState<PlaybookFlowNode[]>(graph.nodes)
   useEffect(() => {
+    const chosen = new Set(selectedNodeIds)
     setNodes((prev) => {
       const old = new Map(prev.map((n) => [n.id, n]))
-      return graph.nodes.map((n) => ({ ...n, measured: old.get(n.id)?.measured, selected: n.id === selectedNodeId }))
+      return graph.nodes.map((n) => ({ ...n, measured: old.get(n.id)?.measured, selected: chosen.has(n.id) }))
     })
-  }, [graph, selectedNodeId])
+  }, [graph, selectedNodeIds])
 
   const [selectedEdges, setSelectedEdges] = useState<ReadonlySet<string>>(new Set())
   const edges = useMemo(
@@ -145,14 +152,13 @@ export function Canvas() {
   const onNodesChange = useCallback((changes: NodeChange<PlaybookFlowNode>[]) => {
     // Removal and selection go through the store; everything else (dimensions, drag frames) stays local.
     setNodes((nds) => applyNodeChanges(changes.filter((c) => c.type !== 'remove' && c.type !== 'select'), nds))
-    const sel = changes.filter((c) => c.type === 'select')
-    const on = sel.find((c) => c.selected)
-    if (on) select(on.id)
-    else if (sel.some((c) => c.id === useAppStore.getState().selectedNodeId)) select(null)
+    // Click, Ctrl/Shift-click and Shift-box-select all arrive as select changes; the store keeps the set.
+    const sel = changes.flatMap((c) => (c.type === 'select' ? [{ id: c.id, selected: c.selected }] : []))
+    if (sel.length) applySelection(sel)
     const moved: Record<string, { x: number; y: number }> = {}
     for (const c of changes) if (c.type === 'position' && c.position && c.dragging === false) moved[c.id] = c.position
     if (Object.keys(moved).length) moveNodes(moved)
-  }, [select, moveNodes])
+  }, [applySelection, moveNodes])
 
   const onEdgesChange = useCallback((changes: EdgeChange<PlaybookFlowEdge>[]) => {
     const sel = changes.filter((c) => c.type === 'select')
@@ -164,13 +170,19 @@ export function Canvas() {
     })
   }, [])
 
-  const onDelete: OnDelete<PlaybookFlowNode, PlaybookFlowEdge> = useCallback(({ nodes: ns, edges: es }) => {
-    const gone = new Set(ns.map((n) => n.id))
-    if (gone.size) removeNodes([...gone])
-    const rest = es.filter((e) => !gone.has(e.source) && !gone.has(e.target)).map((e) => e.id)
-    if (rest.length) removeEdges(rest)
+  /**
+   * Delete / Backspace remove every selected node, their edges and the selected edges as one undoable edit.
+   * Only while focus is on the canvas (a node, an edge or the pane), never from a field or a toolbar button.
+   */
+  const onKeyDown = useCallback((e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return
+    if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return
+    const nodeIds = useAppStore.getState().selectedNodeIds
+    if (nodeIds.length === 0 && selectedEdges.size === 0) return
+    e.preventDefault()
+    removeElements(nodeIds, [...selectedEdges])
     setSelectedEdges(new Set())
-  }, [removeNodes, removeEdges])
+  }, [removeElements, selectedEdges])
 
   const isValidConnection: IsValidConnection<PlaybookFlowEdge> = useCallback((c) => {
     if (c.source === c.target) return false
@@ -223,14 +235,17 @@ export function Canvas() {
   const fitView = useCallback(() => { if (home) void setViewport(home.viewport, { duration: 200 }) }, [home, setViewport])
 
   return (
-    <div className={`h-full w-full ${connecting ? 'pf-connecting' : ''}`} data-testid="canvas" onDragOver={onDragOver} onDrop={onDrop}>
+    // tabIndex -1: a click on the pane focuses the canvas, so Delete acts on the selection only from here (M1).
+    <div className={`h-full w-full outline-none ${connecting ? 'pf-connecting' : ''}`} data-testid="canvas" tabIndex={-1}
+      onDragOver={onDragOver} onDrop={onDrop} onKeyDown={onKeyDown}>
       <ReactFlow<PlaybookFlowNode, PlaybookFlowEdge>
         className="pf-editor"
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark"
-        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onDelete={onDelete}
+        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
         onConnect={onConnect} isValidConnection={isValidConnection}
         onPaneClick={() => { select(null); setSelectedEdges(new Set()) }}
-        deleteKeyCode={['Delete', 'Backspace']}
+        // React Flow's own delete key listens on the whole document; ours is scoped to the canvas (onKeyDown).
+        deleteKeyCode={null} multiSelectionKeyCode={MULTI_SELECT_KEYS} selectionKeyCode="Shift"
         snapToGrid snapGrid={[GRID, GRID]}
         defaultViewport={{ x: MARGIN, y: 16, zoom: 1 }} minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM}
         panOnScroll zoomOnDoubleClick={false}

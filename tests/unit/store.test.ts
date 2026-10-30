@@ -261,3 +261,52 @@ describe('store: R24, moving a node keeps the replay', () => {
     expect(S().replay.output?.ok).toBe(true)
   })
 })
+
+describe('store: I1 multi-select', () => {
+  it('select changes add and remove; the last node selected is the primary that drives the inspector', () => {
+    S().select('headers')
+    expect(S().selectedNodeIds).toEqual(['headers'])
+    S().applySelection([{ id: 'urls', selected: true }])
+    S().applySelection([{ id: 'ai', selected: true }])
+    expect(new Set(S().selectedNodeIds)).toEqual(new Set(['headers', 'urls', 'ai']))
+    expect(S().selectedNodeId).toBe('ai')
+    S().applySelection([{ id: 'ai', selected: false }])
+    expect(new Set(S().selectedNodeIds)).toEqual(new Set(['headers', 'urls']))
+    expect(S().selectedNodeId).not.toBe('ai')
+    expect(S().selectedNodeIds).toContain(S().selectedNodeId)
+    // A plain click: React Flow deselects the others and selects one.
+    S().applySelection([{ id: 'headers', selected: false }, { id: 'urls', selected: false }, { id: 'lessons', selected: true }])
+    expect(S().selectedNodeIds).toEqual(['lessons'])
+    expect(S().selectedNodeId).toBe('lessons')
+    S().select(null)
+    expect(S().selectedNodeIds).toEqual([])
+    expect(S().selectedNodeId).toBeNull()
+  })
+  it('ignores unknown ids', () => {
+    S().applySelection([{ id: 'nope', selected: true }])
+    expect(S().selectedNodeIds).toEqual([])
+  })
+  it('deleting a selection removes every selected node, their edges and selected edges as ONE undoable edit', () => {
+    const before = S().playbook
+    S().applySelection([{ id: 'headers', selected: true }, { id: 'urls', selected: true }])
+    S().removeElements(S().selectedNodeIds, ['e-verdict-decision'])
+    const p = S().playbook
+    expect(p.nodes.some((n) => n.id === 'headers' || n.id === 'urls')).toBe(false)
+    expect(p.edges.some((e) => ['headers', 'urls'].includes(e.source) || ['headers', 'urls'].includes(e.target))).toBe(false)
+    expect(p.edges.some((e) => e.id === 'e-verdict-decision')).toBe(false)
+    expect(S().selectedNodeIds).toEqual([])
+    expect(S().selectedNodeId).toBeNull()
+    expect(S().history.past.at(-1)).toBe(before)
+    S().undo()
+    expect(S().playbook).toEqual(before)
+  })
+  it('undo keeps only the selected nodes that still exist', () => {
+    S().addNode('headerAnalysis', { x: 1200, y: 0 })
+    const id = S().playbook.nodes.at(-1)!.id
+    S().applySelection([{ id: 'urls', selected: true }])
+    expect(new Set(S().selectedNodeIds)).toEqual(new Set([id, 'urls']))
+    S().undo()
+    expect(S().selectedNodeIds).toEqual(['urls'])
+    expect(S().selectedNodeId).toBe('urls')
+  })
+})

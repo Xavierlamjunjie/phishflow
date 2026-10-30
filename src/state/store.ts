@@ -72,7 +72,11 @@ export interface ReplayState {
 }
 
 export interface AppState {
-  playbook: Playbook; selectedNodeId: string | null; caseFile: CaseFile; scenarioId: string;
+  /** The primary selection: the node the inspector shows (the last one selected). Always in selectedNodeIds. */
+  selectedNodeId: string | null
+  /** Every selected node (a set: unique ids). Ctrl/Shift-click and Shift-box-select add to it; Delete removes all. */
+  selectedNodeIds: string[]
+  playbook: Playbook; caseFile: CaseFile; scenarioId: string;
   aiMode: AiMode;
   /** The bridge's last health check (polled every BRIDGE_POLL_MS); checked=false until the first answer. */
   bridge: BridgeStatus;
@@ -101,6 +105,10 @@ export interface AppState {
   resolveAi(): Promise<ResolvedTriage>;
   addNode(kind: NodeKind, position: XY): void;
   updateNode(id: string, patch: Partial<Omit<PlaybookNode, 'id' | 'kind'>>): void; removeNodes(ids: string[]): void;
+  /** Delete a selection: these nodes, their edges and these edges, as one undoable edit. */
+  removeElements(nodeIds: string[], edgeIds: string[]): void;
+  /** React Flow select changes (click, Ctrl/Shift-click, box select). */
+  applySelection(changes: Array<{ id: string; selected: boolean }>): void;
   connect(source: string, target: string, branch?: Verdict): void; removeEdges(ids: string[]): void;
   /** Move several nodes as one undoable edit (a drag of a selection). */
   moveNodes(positions: Record<string, XY>): void;
@@ -158,9 +166,15 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
   /** Swap in a playbook from the undo/redo stacks, keeping the selection only if its node survives. */
   const restore = (p: Playbook, history: AppState['history']) => {
     const s = get()
-    const keep = s.selectedNodeId !== null && p.nodes.some((n) => n.id === s.selectedNodeId)
-    set({ playbook: p, history, selectedNodeId: keep ? s.selectedNodeId : null,
-      replay: sameGraph(p, s.playbook) ? s.replay : cleared(s.replay) })
+    set({ playbook: p, history, ...surviving(p, s), replay: sameGraph(p, s.playbook) ? s.replay : cleared(s.replay) })
+  }
+
+  /** The selection that survives a playbook change: only nodes that still exist; the primary falls back to the last. */
+  const surviving = (p: Playbook, s: Pick<AppState, 'selectedNodeId' | 'selectedNodeIds'>) => {
+    const ids = new Set(p.nodes.map((n) => n.id))
+    const selectedNodeIds = s.selectedNodeIds.filter((id) => ids.has(id))
+    const selectedNodeId = s.selectedNodeId !== null && ids.has(s.selectedNodeId) ? s.selectedNodeId : selectedNodeIds.at(-1) ?? null
+    return { selectedNodeIds, selectedNodeId }
   }
 
   /** Bumped whenever Live AI is switched, so a request started before the switch never fills the cache after it. */
@@ -169,6 +183,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
   return {
     playbook: loadAutosave() ?? IMPROVED_PLAYBOOK,
     selectedNodeId: null,
+    selectedNodeIds: [],
     caseFile: CASE_FILE,
     scenarioId: prefs.scenarioId,
     aiMode: 'offline',
@@ -184,7 +199,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     setPlaybook: (p) => {
       edit(() => p)
       const s = get()
-      if (s.selectedNodeId !== null && !s.playbook.nodes.some((n) => n.id === s.selectedNodeId)) set({ selectedNodeId: null })
+      set(surviving(s.playbook, s))
     },
 
     loadPlaybook: (p) => {
@@ -193,6 +208,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
         playbook: p,
         history: { past: [...s.history.past, s.playbook].slice(-HISTORY_MAX), future: [] },
         selectedNodeId: null,
+        selectedNodeIds: [],
         replay: cleared(s.replay),
         loadSeq: s.loadSeq + 1,
       })
@@ -230,7 +246,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
         }
         return { ...p, nodes: [...p.nodes, node] }
       })
-      if (id) set({ selectedNodeId: id })
+      if (id) set({ selectedNodeId: id, selectedNodeIds: [id] })
     },
 
     updateNode: (id, patch) => edit((p) => {
@@ -254,15 +270,39 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       return v && v !== p.name ? { ...p, name: v } : null
     }),
 
-    removeNodes: (ids) => {
-      const gone = new Set(ids)
+    removeNodes: (ids) => get().removeElements(ids, []),
+
+    removeElements: (nodeIds, edgeIds) => {
+      const gone = new Set(nodeIds)
+      const goneEdges = new Set(edgeIds)
       edit((p) => {
-        if (!p.nodes.some((n) => gone.has(n.id))) return null
+        if (!p.nodes.some((n) => gone.has(n.id)) && !p.edges.some((e) => goneEdges.has(e.id))) return null
         return { ...p, nodes: p.nodes.filter((n) => !gone.has(n.id)),
-          edges: p.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) }
+          edges: p.edges.filter((e) => !goneEdges.has(e.id) && !gone.has(e.source) && !gone.has(e.target)) }
       })
-      const sel = get().selectedNodeId
-      if (sel !== null && gone.has(sel)) set({ selectedNodeId: null })
+      const s = get()
+      set(surviving(s.playbook, s))
+    },
+
+    applySelection: (changes) => {
+      const s = get()
+      const exists = new Set(s.playbook.nodes.map((n) => n.id))
+      const ids = [...s.selectedNodeIds]
+      let primary = s.selectedNodeId
+      for (const c of changes) {
+        if (!exists.has(c.id)) continue
+        const at = ids.indexOf(c.id)
+        if (c.selected) {
+          if (at < 0) ids.push(c.id)
+          primary = c.id
+        } else if (at >= 0) {
+          ids.splice(at, 1)
+          if (primary === c.id) primary = null
+        }
+      }
+      if (primary === null || !ids.includes(primary)) primary = ids.at(-1) ?? null
+      if (primary === s.selectedNodeId && ids.length === s.selectedNodeIds.length && ids.every((x, i) => x === s.selectedNodeIds[i])) return
+      set({ selectedNodeIds: ids, selectedNodeId: primary })
     },
 
     connect: (source, target, branch) => edit((p) => {
@@ -286,8 +326,10 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     },
 
     select: (id) => {
-      if (id !== null && !get().playbook.nodes.some((n) => n.id === id)) return
-      if (get().selectedNodeId !== id) set({ selectedNodeId: id })
+      const s = get()
+      if (id !== null && !s.playbook.nodes.some((n) => n.id === id)) return
+      if (s.selectedNodeId === id && s.selectedNodeIds.length === (id === null ? 0 : 1)) return
+      set({ selectedNodeId: id, selectedNodeIds: id === null ? [] : [id] })
     },
 
     setScenario: (id) => {
