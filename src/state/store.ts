@@ -144,6 +144,11 @@ export interface AppState {
   history: { past: Playbook[]; future: Playbook[] };
   /** Step palette: 232px expanded or the 40px icon rail. */
   paletteOpen: boolean;
+  /**
+   * M5: the palette state the person chose (saved to prefs). A replay collapses the palette without changing it,
+   * so the automatic collapse never becomes the saved preference.
+   */
+  palettePref: boolean;
 
   setPlaybook(p: Playbook): void;
   /** Replace the playbook with a loaded file: undoable, clears the selection and the replay. */
@@ -261,6 +266,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     compareOpen: false,
     history: { past: [], future: [] },
     paletteOpen: prefs.paletteOpen,
+    palettePref: prefs.paletteOpen,
 
     setPlaybook: (p) => {
       edit(() => p)
@@ -499,7 +505,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     reset: () => set({ replay: { ...get().replay, clockMin: CLOCK_READY, playing: false } }),
     setSpeed: (speed) => set({ replay: { ...get().replay, speed } }),
     toggleCompare: () => set({ compareOpen: !get().compareOpen }),
-    togglePalette: () => set({ paletteOpen: !get().paletteOpen }),
+    togglePalette: () => { const open = !get().paletteOpen; set({ paletteOpen: open, palettePref: open }) },
 
     undo: () => {
       const { history, playbook } = get()
@@ -541,7 +547,8 @@ useAppStore.subscribe((s, prev) => {
       saveAutosave(useAppStore.getState().playbook)
     }, AUTOSAVE_DEBOUNCE_MS)
   }
-  if (s.scenarioId !== prev.scenarioId || s.paletteOpen !== prev.paletteOpen) {
-    savePrefs({ scenarioId: s.scenarioId, paletteOpen: s.paletteOpen })
+  // M5: the saved palette state is the person's choice, never the automatic collapse during a replay.
+  if (s.scenarioId !== prev.scenarioId || s.palettePref !== prev.palettePref) {
+    savePrefs({ scenarioId: s.scenarioId, paletteOpen: s.palettePref })
   }
 })

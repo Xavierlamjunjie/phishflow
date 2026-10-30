@@ -4,7 +4,7 @@ import actual from '../../src/playbooks/actual-2016.json'
 import {
   CLOCK_RATE_MIN_PER_S, CLOCK_READY, advanceClock, nextEventTime, replayEnd, runStateOf, sameGraph, useAppStore,
 } from '../../src/state/store'
-import { AUTOSAVE_KEY, loadAutosave } from '../../src/state/autosave'
+import { AUTOSAVE_KEY, PREFS_KEY, loadAutosave } from '../../src/state/autosave'
 import { NODE_TYPES } from '../../src/domain/nodeTypes'
 import type { Playbook } from '../../src/domain/types'
 
@@ -365,5 +365,24 @@ describe('store: I4 fractional case times', () => {
     expect(runStateOf(S().replay)).toBe('complete')
     // The whole-minute clock the panels render with would read paused at T+20: the run state must not use it.
     expect(runStateOf({ ...S().replay, clockMin: Math.floor(S().replay.clockMin) })).toBe('paused')
+  })
+})
+
+describe('store: M5 the replay palette collapse is not a preference', () => {
+  it('the automatic collapse during a replay is not saved; a toggle by hand is', async () => {
+    const m = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) },
+      removeItem: (k: string) => { m.delete(k) }, clear: () => m.clear(), key: () => null, length: 0,
+    })
+    const saved = () => JSON.parse(m.get(PREFS_KEY) ?? '{}').paletteOpen
+    if (!S().paletteOpen) S().togglePalette()
+    expect(saved()).toBe(true)
+    await S().runReplay()
+    expect(S().paletteOpen).toBe(false)
+    expect(saved()).toBe(true)
+    S().togglePalette() // open again by hand
+    S().togglePalette() // and closed by hand: now that is the preference
+    expect(saved()).toBe(false)
   })
 })
