@@ -1,6 +1,6 @@
 // The incident timeline (DESIGN.md: timeline rows). Attack and defence share one case clock; control time and
-// result time are separate rows; the last row during a replay is the live Now row. Shared by the editor (scrolling,
-// collapsible, clickable rows) and the ?layout preview (a static picture of the last rows).
+// result time are separate rows; the last row during a replay is the live Now row. Every row sits in a scrolling
+// list that follows the latest event, rows select their node, and the header collapses the panel.
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, ChevronUp, Crosshair, Hourglass, Timer } from 'lucide-react'
 import { NODE_TYPES } from '@/domain/nodeTypes'
@@ -90,52 +90,42 @@ export interface TimelineProps {
   clock: number
   run: RunState
   selectedNodeId: string | null
-  /** Editor: rows select their node. Omitted: static rows (the preview). */
-  onSelect?: (nodeId: string) => void
-  /** Editor: the header collapses the panel to 32px. Omitted: always open, static chevron. */
-  open?: boolean
-  onToggle?: () => void
-  /**
-   * Editor: every row in a scrolling list that follows the latest event while running.
-   * Omitted: the preview's picture of the last rows that fit (7 plus the Now row, or 8).
-   */
-  scroll?: boolean
+  /** Rows select their node. */
+  onSelect: (nodeId: string) => void
+  /** The header collapses the panel to 32px. */
+  open: boolean
+  onToggle: () => void
   /** Shown when there are no rows (no replay yet). */
   empty?: string
 }
 
-export function Timeline({ rows: all, running, clock, run, selectedNodeId, onSelect, open = true, onToggle, scroll, empty }: TimelineProps) {
-  const visible = scroll ? all : all.slice(-(running ? 7 : 8))
+export function Timeline({ rows: all, running, clock, run, selectedNodeId, onSelect, open, onToggle, empty }: TimelineProps) {
   const list = useRef<HTMLOListElement>(null)
   // Follow the latest event whenever a row arrives (playing or stepping). Between arrivals the list stays where
   // the reader scrolled it.
   useEffect(() => {
-    if (scroll && list.current && run !== 'ready') list.current.scrollTop = list.current.scrollHeight
-  }, [scroll, all.length, run, running?.label, open])
+    if (list.current && run !== 'ready') list.current.scrollTop = list.current.scrollHeight
+  }, [all.length, run, running?.label, open])
   const Chevron = open ? ChevronDown : ChevronUp
   return (
     <section data-testid="timeline" aria-label="Incident timeline"
       className={`flex ${open ? 'h-[var(--pf-timeline-h)]' : 'h-[var(--pf-timeline-h-collapsed)]'} shrink-0 flex-col border-t border-line bg-shell`}>
       <header className={`flex h-8 shrink-0 items-center gap-2 ${open ? 'border-b' : ''} border-line px-3`}>
-        {onToggle
-          ? (
-            <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? 'Collapse timeline' : 'Expand timeline'}
-              className="-ml-1 flex size-5 items-center justify-center rounded-[var(--pf-radius-cell)] text-ink-3 hover:bg-hover hover:text-ink">
-              <Chevron size={14} aria-hidden />
-            </button>
-          )
-          : <ChevronDown size={14} className="text-ink-3" aria-hidden />}
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? 'Collapse timeline' : 'Expand timeline'}
+          className="-ml-1 flex size-5 items-center justify-center rounded-[var(--pf-radius-cell)] text-ink-3 hover:bg-hover hover:text-ink">
+          <Chevron size={14} aria-hidden />
+        </button>
         <h2 className="text-xs font-semibold text-ink">Incident timeline</h2>
         <span className="text-xs text-ink-3">{all.length} events · case clock, minutes from delivery</span>
         <span className="ml-auto text-xs text-ink-3">{run === 'running' ? 'Following latest' : run === 'paused' ? 'Paused' : ''}</span>
       </header>
       {open && (
-        <ol ref={list} className={`min-h-0 flex-1 ${scroll ? 'overflow-y-auto' : 'overflow-hidden'}`}>
-          {visible.map((r) => {
-            const pick = onSelect && r.nodeId ? () => onSelect(r.nodeId!) : undefined
+        <ol ref={list} className="min-h-0 flex-1 overflow-y-auto">
+          {all.map((r) => {
+            const pick = r.nodeId ? () => onSelect(r.nodeId!) : undefined
             return (
-              <li key={r.key} data-testid={scroll ? 'timeline-row' : undefined} data-node={scroll ? r.nodeId : undefined}
-                className={`${GRID_ROW} border-b border-line/60${pick ? ' cursor-pointer hover:bg-hover' : ''}`}
+              <li key={r.key} data-testid="timeline-row" data-node={r.nodeId}
+                className={`${GRID_ROW} border-b border-line${pick ? ' cursor-pointer hover:bg-hover' : ''}`}
                 style={r.nodeId && r.nodeId === selectedNodeId ? { background: 'var(--pf-accent-wash)' } : undefined}
                 {...(pick ? {
                   role: 'button', tabIndex: 0, onClick: pick,
@@ -151,7 +141,7 @@ export function Timeline({ rows: all, running, clock, run, selectedNodeId, onSel
             )
           })}
           {running && (
-            <li data-testid={scroll ? 'timeline-now' : undefined} className={`${GRID_ROW} text-running`}>
+            <li data-testid="timeline-now" className={`${GRID_ROW} text-running`}>
               <span className="font-mono">{t3(clock)}</span>
               <span className={`flex items-center gap-1.5 ${bandLabel}`}><Lane lane="now" /></span>
               <span className="truncate">{running.label} running until {t(running.until)}</span>

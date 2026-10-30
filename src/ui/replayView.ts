@@ -1,6 +1,5 @@
-// What the canvas draws for a replay, derived from the engine result and gated by the case clock. Shared by the
-// editor canvas (flowGraph) and the ?layout preview, so both render one set of rules: node looks, the summary
-// line, the revealed values, and the edge looks (active edge with the token, traversed, taken branch, not taken).
+// What the canvas draws for a replay, derived from the engine result and gated by the case clock (used by
+// flowGraph and the timeline), so one set of rules decides node looks, the summary line, the revealed values, and the edge looks (active edge with the token, traversed, taken branch, not taken).
 import type { ReplayResult } from '@/domain/replay'
 import type { GraphIssue } from '@/domain/graph'
 import type { Playbook, PlaybookEdge, PlaybookNode, TriageResult } from '@/domain/types'

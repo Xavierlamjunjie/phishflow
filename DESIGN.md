@@ -323,7 +323,7 @@ Square-cut, like matrix cells. Technique cells, chips and handles use `cell` (2p
 A three-column grid, `minmax(0,1fr) auto minmax(0,1fr)`, so the centre group stays centred and the sides give way first.
 - **Left:** identity (`PhishFlow`, condensed bold) · `Case · Podesta 2016` over the playbook name (13px semibold; truncates with an ellipsis and a tooltip carrying the full name) · scenario selector (`--pf-scenario-w` 136px).
 - **Centre:** Replay / Pause / Resume (primary, fixed `--pf-replay-btn-w` 84px so the label swap never shifts the row) · Step (secondary) · Reset (ghost) · speed (56px) · case clock (mono 16px bone, fixed `--pf-clock-w` 72px, fits `T+999`) · state chip (fixed `--pf-state-chip-w` 88px: **Ready / Running / Paused / Complete**; Running uses the running colour, the others bone ink on `border-strong`).
-- **Right, quieter:** AI provenance pill (status dot + `AI · Cached · claude-opus-5-5`, max `--pf-ai-pill-max-w` 208px, truncates with a tooltip that names the source and says the AI is advisory) · Compare (ghost) · **File** menu (ghost, with a chevron) holding Save, Load and Export SOP.
+- **Right, quieter:** AI provenance pill (status dot + the bridge state: `Claude Code connected`, `Bridge offline · cached` or `Live AI degraded · cached`, max `--pf-ai-pill-max-w` 208px, truncates with a tooltip that names the source and says the AI is advisory) · Compare (ghost) · **File** menu (ghost, with a chevron) holding Save, Load and Export SOP.
 - Nothing overlaps at 1280, 1440 or 1600 wide; this is checked with Playwright bounding boxes. If one row can't hold it at a narrower width, fall back to two compact rows and shrink the canvas instead of the node text.
 
 ### Buttons (shadcn `Button`, themed through variables)

@@ -1,5 +1,5 @@
 // The outcome banner (DESIGN.md, settled): at completion the attack strip's last cell widens into the banner.
-// There is no canvas overlay, so it never covers a node. Shared by the editor and the ?layout preview.
+// There is no canvas overlay, so it never covers a node.
 import { ShieldCheck, ShieldX } from 'lucide-react'
 import { CONTROL_LABEL, type ReplayResult } from '@/domain/replay'
 import type { ControlId, Playbook } from '@/domain/types'

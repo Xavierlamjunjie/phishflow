@@ -1,6 +1,6 @@
 // Playbook -> React Flow nodes and edges for the editor. Ports and routes are derived from node geometry,
-// so the shipped 3x3 layout routes exactly like the ?layout preview (row edges, row-to-row wraps, the
-// Suspicious detour) and a user's own layout still gets orthogonal edges.
+// so the shipped 3x3 layout routes as approved (row edges, row-to-row wraps, the Suspicious detour) and a
+// user's own layout still gets orthogonal edges.
 import { Position } from '@xyflow/react'
 import type { Playbook, PlaybookEdge, PlaybookNode, TriageResult, Verdict } from '@/domain/types'
 import type { NodeLook, PlaybookFlowNode, Port } from '@/ui/PlaybookNodeView'
@@ -62,7 +62,7 @@ export interface EditorGraphInput {
 
 /**
  * The editor graph. Without facts: every node in the pre-replay Ready look (`waiting`), every edge idle. With
- * facts: node looks, summaries and edge looks at the replay clock (shared replayView rules, as in ?layout).
+ * facts: node looks, summaries and edge looks at the replay clock (shared replayView rules).
  */
 export function buildEditorGraph({ playbook, ai, facts, flagged, tokenMs = 0 }: EditorGraphInput): { nodes: PlaybookFlowNode[]; edges: PlaybookFlowEdge[] } {
   const byId = new Map(playbook.nodes.map((n) => [n.id, n]))

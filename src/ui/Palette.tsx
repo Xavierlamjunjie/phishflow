@@ -1,5 +1,5 @@
-// Step palette (DESIGN.md): 232px expanded, or a 40px icon rail. Shared by the editor and the ?layout preview.
-// In the editor, every step is draggable onto the canvas (HTML5 drag) and also adds on click / Enter.
+// Step palette (DESIGN.md): 232px expanded, or a 40px icon rail.
+// Every step is draggable onto the canvas (HTML5 drag) and also adds on click / Enter.
 import type { DragEvent } from 'react'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
@@ -11,22 +11,19 @@ export const DND_KIND = 'application/x-phishflow-kind'
 
 export interface PaletteProps {
   open: boolean
-  onToggle?: () => void
-  /** Enables dragging and click-to-add. Without it the palette is a static picture (the preview). */
-  onAdd?: (kind: NodeKind) => void
+  onToggle: () => void
+  /** Click-to-add (the keyboard path); dragging drops the step where it lands. */
+  onAdd: (kind: NodeKind) => void
 }
 
 export function Palette({ open, onToggle, onAdd }: PaletteProps) {
-  const live = onAdd !== undefined
-  const drag = (kind: NodeKind) => live
-    ? {
-        draggable: true,
-        onDragStart: (e: DragEvent) => {
-          e.dataTransfer.setData(DND_KIND, kind)
-          e.dataTransfer.effectAllowed = 'copy'
-        },
-      }
-    : {}
+  const drag = (kind: NodeKind) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.setData(DND_KIND, kind)
+      e.dataTransfer.effectAllowed = 'copy'
+    },
+  })
 
   if (!open) {
     return (
@@ -38,10 +35,10 @@ export function Palette({ open, onToggle, onAdd }: PaletteProps) {
             {kinds.map((d) => {
               const I = KIND_ICON[d.kind]
               return (
-                <Button key={d.kind} size="icon-sm" variant="ghost" aria-label={live ? `Add ${d.title}` : d.title}
-                  title={live ? `${d.title} · drag onto the canvas or click to add` : d.title}
-                  className={`text-ink-2 ${live ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                  onClick={live ? () => onAdd(d.kind) : undefined} {...drag(d.kind)}><I /></Button>
+                <Button key={d.kind} size="icon-sm" variant="ghost" aria-label={`Add ${d.title}`}
+                  title={`${d.title} · drag onto the canvas or click to add`}
+                  className="cursor-grab text-ink-2 active:cursor-grabbing"
+                  onClick={() => onAdd(d.kind)} {...drag(d.kind)}><I /></Button>
               )
             })}
           </div>
@@ -73,17 +70,17 @@ export function Palette({ open, onToggle, onAdd }: PaletteProps) {
                     <span className="ml-auto font-mono text-2xs text-ink-3">{d.defaultDurationMin}m</span>
                   </>
                 )
-                return live ? (
+                return (
                   <button key={d.kind} type="button" title={`${d.description} Drag onto the canvas or click to add.`}
                     className={`${rowCls} cursor-grab text-left active:cursor-grabbing`} onClick={() => onAdd(d.kind)} {...drag(d.kind)}>
                     {body}
                   </button>
-                ) : <div key={d.kind} className={rowCls}>{body}</div>
+                )
               })}
             </div>
           </section>
         ))}
-        <p className="px-1 text-xs text-ink-3">{live ? 'Drag a step onto the canvas, or click to add it.' : 'Drag a step onto the canvas.'}</p>
+        <p className="px-1 text-xs text-ink-3">Drag a step onto the canvas, or click to add it.</p>
       </div>
     </aside>
   )

@@ -10,7 +10,7 @@ describe('editor graph wiring', () => {
   const { nodes, edges } = buildEditorGraph({ playbook: base(), ai: null })
   const edge = (id: string) => edges.find((e) => e.id === id)!
 
-  it('routes the shipped 3x3 layout like the ?layout preview', () => {
+  it('routes the shipped 3x3 layout (row edges, wraps, decision branches)', () => {
     expect(edge('e-intake-headers')).toMatchObject({ sourceHandle: 's', targetHandle: 't', data: { route: 'row' } })
     expect(edge('e-urls-ai')).toMatchObject({ sourceHandle: 'sb', targetHandle: 'tt', data: { route: 'wrap' } })
     expect(edge('e-decision-contain-malicious')).toMatchObject({ sourceHandle: 'malicious', targetHandle: 'tt', data: { route: 'wrap', label: 'Malicious', chip: 'branch' } })

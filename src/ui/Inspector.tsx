@@ -1,10 +1,9 @@
-// The node inspector (DESIGN.md "Inspector (follows the selected node's job)"), shared by the editor and the
-// ?layout preview. Two inputs:
+// The node inspector (DESIGN.md "Inspector (follows the selected node's job)"). Two inputs:
 //   1. the playbook node: its config, edited in place through `onUpdate` (the store's updateNode);
 //   2. when present, the replay output plus the case clock: results are gated by the clock (reveal rule).
 // With no replay output the inspector shows the config only, plus the "run a replay" hint. With no selection it
 // shows the case summary, its sources and the reconstructed-facts legend.
-// Without `onUpdate` it is read-only and renders exactly as the owner-approved ?layout preview did.
+// Without `onUpdate` it is read-only (the unit tests check the reveal rule in both modes).
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, FileText, Hourglass, Timer, UserRoundCheck, X } from 'lucide-react'
 import { Switch } from '@/ui/components/ui/switch'
@@ -131,7 +130,7 @@ function ProvenanceNote({ caseFile }: { caseFile: CaseFile }) {
   return (
     <Section title="Provenance" quiet>
       <p className="text-xs text-ink-2">
-        {/* Text nodes kept as in the approved preview (a split ")" "." shapes differently). */}
+        {/* Text nodes kept as approved at the Task 9 review (a split ")" "." shapes differently). */}
         {source
           ? <><Provenance p="sourced" /> facts cite public reporting, e.g. {source.title.replace(/:.*/, '')} ({hostOf(source.url, false)}).{' '}</>
           : <><Provenance p="sourced" /> facts cite public reporting.{' '}</>}
@@ -429,6 +428,18 @@ function ControlSwitches({ n, edit }: { n: PlaybookNode; edit?: Ctx['edit'] }) {
   )
 }
 
+/**
+ * Why a pending node has no result yet (T14). Built only from what the clock already shows (the next raced step and
+ * its scheduled time), never from the engine's final status, so the wording is the same whatever the outcome is.
+ */
+function PendingOutcome({ F, next, waitsOnVerdict }: {
+  F: ReplayFacts; next: { s: AttackStep; at: number } | undefined; waitsOnVerdict: boolean
+}) {
+  if (next) return <>The outcome is decided at <T m={next.at} strong />, when the {stepEventName(next.s).toLowerCase()} is made. It is not credited before then.</>
+  if (waitsOnVerdict) return <>The outcome is decided when the {stepEventName(F.stepById('click')).toLowerCase()} is made; its time waits on the verdict. It is not credited before then.</>
+  return <>No attack step these controls race is still ahead. The outcome is decided when the replay completes. It is not credited before then.</>
+}
+
 /** Containment and notification: execution → next attack → timing and outcome → past steps → evidence. */
 function ResponseInspector({ c }: { c: RCtx }) {
   const { n, facts: F } = c
@@ -447,7 +458,10 @@ function ResponseInspector({ c }: { c: RCtx }) {
   const upcoming = F.chainOver() ? [] : raced.filter((x) => x.at > F.clock && x.at >= (r.endMin ?? 0))
   const next = started ? upcoming[0] : undefined
   const ahead = live ? raced.filter((x) => r.endMin !== null && x.at >= r.endMin) : []
-  const before = live ? raced.filter((x) => r.endMin !== null && x.at < r.endMin && F.shown(x.at)) : []
+  // Only steps that actually happened: a step the defence prevented never reached the user (T14).
+  const before = live
+    ? raced.filter((x) => r.endMin !== null && x.at < r.endMin && F.shown(x.at) && F.stepEvent(x.s.id)?.status === 'happened')
+    : []
   const d = F.decider(n.id)
   const stop = F.stopEvent
   const blockedBy = (s: AttackStep) => s.preventedBy.filter((k) => r.controls.includes(k))
@@ -496,7 +510,7 @@ function ResponseInspector({ c }: { c: RCtx }) {
             )
           })}
           <p className="mt-1 text-xs text-ink-2">
-            {look === 'pending' && d.stepId && <>The outcome is decided at <T m={d.at} strong />, when the {stepEventName(F.stepById(d.stepId)).toLowerCase()} is made. It is not credited before then.</>}
+            {look === 'pending' && <PendingOutcome F={F} next={next} waitsOnVerdict={waitsOnVerdict} />}
             {look === 'caught' && stop && <>Caught at <T m={stop.tMin} strong />: {controlText(stop.text)}.</>}
             {look === 'too-late' && d.stepId && <>Too late to prevent {F.stepById(d.stepId).label} (<T m={F.stepAt(d.stepId)!} />). {labels(r.controls)} went live at <T m={r.endMin!} />, {mins(r.endMin! - F.stepAt(d.stepId)!)} after it.</>}
             {(look === 'running' || look === 'waiting') && <>No outcome until the controls are live and the attack step they race is attempted.</>}

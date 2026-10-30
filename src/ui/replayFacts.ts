@@ -1,6 +1,6 @@
 // Replay facts derived from the engine result and gated by the case clock (DESIGN.md: execution state is not a
-// result; the reveal rule; lead time vs countdown). Shared by the inspector and the ?layout preview, so both read
-// one set of rules. Pure: no React, no store.
+// result; the reveal rule; lead time vs countdown). Shared by the inspector, strip, timeline and canvas, so all
+// read one set of rules. Pure: no React, no store.
 import { CONTROL_LABEL, replayEnd, type ReplayResult, type TimelineEvent } from '@/domain/replay'
 import type { AttackStep, CaseFile, ControlId, NodeStatus } from '@/domain/types'
 import type { NodeLook } from '@/ui/PlaybookNodeView'

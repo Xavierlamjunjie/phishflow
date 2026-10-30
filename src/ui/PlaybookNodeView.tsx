@@ -1,4 +1,4 @@
-// The playbook node (DESIGN.md signature component), shared by the editor canvas and the ?layout preview.
+// The playbook node (DESIGN.md signature component) on the editor canvas.
 // Purely presentational: the caller derives the look, summary and revealed values and passes them as data.
 import type { CSSProperties } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
@@ -8,7 +8,7 @@ import { effectiveDuration } from '@/domain/evaluators'
 import type { NodeStatus, PlaybookNode } from '@/domain/types'
 import { Glyph, KIND_ICON, NODE_H, NODE_W, PHASE, STATUS, bandLabel, t, tagKey } from '@/ui/vocab'
 
-/** Execution state or result. Before any replay a node reads as `waiting` (the preview's Ready state). */
+/** Execution state or result. Before any replay a node reads as `waiting` (the Ready state). */
 export type NodeLook = NodeStatus | 'waiting' | 'running' | 'pending'
 export const isResolved = (l: NodeLook) => l !== 'waiting' && l !== 'running' && l !== 'pending'
 
@@ -28,8 +28,6 @@ export type NodeViewData = {
   until?: number
   /** Resolved: case time when the result became known (never backdated to the control time). */
   resultAt?: number | null
-  /** Ports inside the clipping card, half-visible at the edge: the static ?layout preview's approved look. */
-  clipPorts?: boolean
   /** Named by a graph issue that stopped the replay (editor): a ring in the missed line, like an invalid field. */
   flagged?: boolean
 }
@@ -146,11 +144,10 @@ export function PlaybookNodeView({ data, selected }: NodeProps<PlaybookFlowNode>
         )}
       </div>
       <NodeFooter look={look} until={data.until} resultAt={data.resultAt} flagged={data.flagged} />
-      {data.clipPorts && ports}
     </div>
   )
-  // Editor: ports sit outside the clipping box, so each is a whole 8px square with a whole hit area.
-  return data.clipPorts ? card : <div className="relative" style={{ width: NODE_W, height: NODE_H }}>{card}{ports}</div>
+  // Ports sit outside the clipping box, so each is a whole 8px square with a whole hit area.
+  return <div className="relative" style={{ width: NODE_W, height: NODE_H }}>{card}{ports}</div>
 }
 
 export const nodeTypes = { playbook: PlaybookNodeView }

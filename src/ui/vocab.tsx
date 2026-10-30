@@ -1,5 +1,4 @@
-// Shared visual vocabulary for the editor and the ?layout preview: phases, statuses, kind icons, node geometry,
-// node codes and the node summary line. Extracted from LayoutPreview so both render from one source.
+// Shared visual vocabulary: phases, statuses, kind icons, node geometry, node codes and the node summary line.
 import type { ComponentType } from 'react'
 import {
   CircleDashed, CircleMinus, ClockAlert, FileSearch, Gauge, Inbox, Link2, LockKeyhole, Megaphone, NotebookPen,

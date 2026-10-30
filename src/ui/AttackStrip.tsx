@@ -1,6 +1,6 @@
 // The attack-chain strip (DESIGN.md signature move): a label cell, one cell per case attack step that fills with
 // its outcome as the race runs, then the next-attack box or, at completion, the outcome banner (its widened last
-// cell). Shared by the editor and the ?layout preview; every look and time comes from clock-gated replay facts.
+// cell). Every look and time comes from clock-gated replay facts.
 import type { ReactNode } from 'react'
 import { Hourglass } from 'lucide-react'
 import type { CaseFile } from '@/domain/types'

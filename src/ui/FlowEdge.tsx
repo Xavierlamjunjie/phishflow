@@ -1,5 +1,4 @@
 // Replay edges (DESIGN.md): orthogonal routes with 8px corners and an 8px arrowhead in the line colour.
-// Shared by the editor canvas and the ?layout preview.
 import { useLayoutEffect, useRef } from 'react'
 import { BaseEdge, EdgeLabelRenderer, Position, getSmoothStepPath, type Edge, type EdgeProps } from '@xyflow/react'
 import { Info } from 'lucide-react'
@@ -16,7 +15,7 @@ export type FlowEdgeData = {
   look: EdgeLook; route: Route; label?: string; labelAt?: (pts: Pt[]) => Pt; chip?: 'branch' | 'note'
   /**
    * Active edge in the editor replay: the token glides from the source to the edge's midpoint in this many ms
-   * (700 ms at 1x, divided by the speed). 0 or omitted: the token sits at the midpoint (reduced motion, preview).
+   * (700 ms at 1x, divided by the speed). 0 or omitted: the token sits at the midpoint (reduced motion).
    */
   tokenMs?: number
 }

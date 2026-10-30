@@ -1,6 +1,5 @@
-// Top bar (DESIGN.md: one row, reserved widths). The frame, the identity group, the replay centre group (controls,
-// case clock, state chip) and the AI provenance pill are shared with the ?layout preview, which renders them
-// without handlers. The editor's right group adds the Live AI switch, the bridge status pill and the File menu.
+// Top bar (DESIGN.md: one row, reserved widths): identity, case and playbook name, scenario · replay controls, case
+// clock, state chip · the Live AI switch, the bridge status pill, Compare and the File menu.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown, Columns2, FileDown, FileText, FolderOpen, Loader, Pause, Play, RotateCcw, StepForward, X } from 'lucide-react'
@@ -11,7 +10,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/components/ui/tooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/ui/select'
 import { Switch } from '@/ui/components/ui/switch'
-import type { TriageResult } from '@/domain/types'
 import type { ResolvedTriage } from '@/ai/provider'
 import { runStateOf, useAppStore, type BridgeStatus, type Speed } from '@/state/store'
 import type { RunState } from '@/ui/replayFacts'
@@ -19,22 +17,21 @@ import { bandLabel, cap, providerName, scenarioShort, t3 } from '@/ui/vocab'
 import { exportSopFile, loadPlaybookFile, savePlaybookFile } from '@/ui/fileActions'
 import { refreshBridge } from '@/ui/useBridge'
 
+/**
+ * One 48px row: the centre group stays centred and the sides give way first. Below 1400px wide one row cannot hold
+ * the shipped playbook name and the AI pill whole (Task 14 measurement: 131 of 214px for the name at 1280), so the
+ * bar falls back to two compact rows (DESIGN.md): identity and the right group on top, the replay controls centred
+ * under them. The canvas gives up the height, never the node text.
+ */
+const TWO_ROWS = 'max-[1399px]:h-auto max-[1399px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-[1399px]:grid-rows-[36px_36px]'
+
 export function TopBarFrame({ left, centre, right }: { left: ReactNode; centre?: ReactNode; right?: ReactNode }) {
   return (
-    <header className="grid h-[var(--pf-topbar-h)] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-b border-line px-3">
-      <div className="flex min-w-0 items-center gap-3">{left}</div>
-      <div className="flex items-center gap-1.5">{centre}</div>
-      <div className="flex min-w-0 items-center justify-end gap-1">{right}</div>
+    <header data-testid="top-bar" className={`grid h-[var(--pf-topbar-h)] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-3 ${TWO_ROWS}`}>
+      <div className="flex min-w-0 items-center gap-2 max-[1399px]:col-start-1 max-[1399px]:row-start-1">{left}</div>
+      <div className="flex items-center gap-1.5 max-[1399px]:col-span-2 max-[1399px]:row-start-2 max-[1399px]:-mx-3 max-[1399px]:h-full max-[1399px]:justify-center max-[1399px]:border-t max-[1399px]:border-line">{centre}</div>
+      <div className="flex min-w-0 items-center justify-end gap-1 max-[1399px]:col-start-2 max-[1399px]:row-start-1">{right}</div>
     </header>
-  )
-}
-
-/** A select-shaped static chip (the preview's stand-in for real selects). */
-export function FauxSelect({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return (
-    <span className={`inline-flex h-7 items-center justify-between gap-1 rounded-[var(--pf-radius-control)] border border-line-strong bg-raised px-2 text-xs text-ink ${className}`}>
-      {children}<ChevronDown size={13} className="shrink-0 text-ink-3" aria-hidden />
-    </span>
   )
 }
 
@@ -63,17 +60,15 @@ function PlaybookNameInput({ name, onRename }: { name: string; onRename: (name: 
 
 /** Left group: identity · case over the playbook name · scenario selector. */
 export function TopBarIdentity({ caseTitle, name, onRename, scenario }: {
-  caseTitle: string; name: string; onRename?: (name: string) => void; scenario: ReactNode
+  caseTitle: string; name: string; onRename: (name: string) => void; scenario: ReactNode
 }) {
   return (
     <>
       <span className="shrink-0 text-lg font-bold tracking-[-0.01em] [font-stretch:var(--pf-stretch-condensed)]">PhishFlow</span>
       <span className="h-5 w-px shrink-0 bg-line" />
-      <span className="flex min-w-0 flex-1 flex-col leading-none" title={onRename ? undefined : `${caseTitle} · ${name}`}>
+      <span className="flex min-w-0 flex-1 flex-col leading-none">
         <span className="text-2xs text-ink-3">Case · {caseTitle}</span>
-        {onRename
-          ? <PlaybookNameInput name={name} onRename={onRename} />
-          : <span data-measure="playbook-name" className="mt-0.5 truncate text-sm font-semibold text-ink">{name}</span>}
+        <PlaybookNameInput name={name} onRename={onRename} />
       </span>
       {scenario}
     </>
@@ -144,11 +139,10 @@ export interface ReplayControlsProps {
   /** Case clock in minutes (-1 = Ready, shown as T+000). */
   clock: number
   speed: Speed
-  /** Editor handlers. Omitted: the preview's static picture (speed as a faux select). */
-  onPrimary?: () => void
-  onStep?: () => void
-  onReset?: () => void
-  onSpeed?: (s: Speed) => void
+  onPrimary: () => void
+  onStep: () => void
+  onReset: () => void
+  onSpeed: (s: Speed) => void
   /** The AI triage is resolving: Replay and Step wait for it ("Asking…", chip "Asking AI…"). */
   busy?: boolean
   /** While busy: stop waiting for the AI and run with the fallback. Takes the Step button's place. */
@@ -156,43 +150,24 @@ export interface ReplayControlsProps {
 }
 
 export function ReplayControls({ run, clock, speed, onPrimary, onStep, onReset, onSpeed, busy, onCancel }: ReplayControlsProps) {
-  const live = onPrimary !== undefined
   const label = busy ? 'Asking…' : run === 'running' ? 'Pause' : run === 'paused' ? 'Resume' : 'Replay'
   const Icon = busy ? Loader : run === 'running' ? Pause : run === 'complete' ? RotateCcw : Play
   return (
     <>
       <Button size="sm" className="w-[var(--pf-replay-btn-w)]" onClick={onPrimary} disabled={busy}
-        {...(live ? { 'data-testid': 'replay-primary' } : {})}><Icon />{label}</Button>
-      {/* The editor's Step and Cancel share one fixed width, so the swap never shifts the row. */}
+        data-testid="replay-primary"><Icon />{label}</Button>
+      {/* Step and Cancel share one fixed width, so the swap never shifts the row. */}
       {busy && onCancel
         ? <Button size="sm" variant="secondary" className="w-[76px]" onClick={onCancel} data-testid="cancel-ai"
             title="Stop waiting for Claude Code and replay with the fallback"><X />Cancel</Button>
-        : <Button size="sm" variant="secondary" className={live ? 'w-[76px]' : undefined} onClick={onStep} disabled={live && (busy || run === 'complete')}
-            {...(live ? { title: 'Step to the next event' } : {})}><StepForward />Step</Button>}
-      <Button size="sm" variant="ghost" onClick={onReset} disabled={live && run === 'ready'}
-        {...(live ? { title: 'Back to the start' } : {})}><RotateCcw />Reset</Button>
-      {onSpeed ? <SpeedSelect speed={speed} onSpeed={onSpeed} /> : <FauxSelect className="w-[56px]"><span className="font-mono">{`${speed}×`}</span></FauxSelect>}
+        : <Button size="sm" variant="secondary" className="w-[76px]" onClick={onStep} disabled={busy || run === 'complete'}
+            title="Step to the next event"><StepForward />Step</Button>}
+      <Button size="sm" variant="ghost" onClick={onReset} disabled={run === 'ready'}
+        title="Back to the start"><RotateCcw />Reset</Button>
+      <SpeedSelect speed={speed} onSpeed={onSpeed} />
       <span data-measure="clock" data-testid="case-clock" className="w-[var(--pf-clock-w)] shrink-0 text-center font-mono text-lg font-medium text-signal">{t3(clock)}</span>
       <StateChip run={busy ? 'asking' : run} />
     </>
-  )
-}
-
-/* ---------- right group: AI provenance ---------- */
-
-/** Status dot + "AI · Cached · claude-opus-5-5". A cached or degraded source uses the neutral dot, never amber. */
-export function AiPill({ ai, live, detail }: { ai: TriageResult | null; live?: boolean; detail?: string }) {
-  const provider = ai ? providerName(ai) : 'Claude Code'
-  const pill = ai ? `AI · ${provider}${ai.model ? ` · ${ai.model}` : ''}` : 'AI · Claude Code · live'
-  const title = ai
-    ? `AI triage source: ${provider}${ai.model ? ` (${ai.model})` : ''}. Advisory only; a person decides.`
-    : 'AI triage source: Claude Code through the local bridge, asked when the replay runs. Advisory only; a person decides.'
-  return (
-    <span title={detail ? `${title} ${detail}.` : title}
-      className="flex h-7 max-w-[var(--pf-ai-pill-max-w)] min-w-0 items-center gap-1.5 rounded-[var(--pf-radius-control)] border border-line px-2 text-xs text-ink-2">
-      <span className={`size-1.5 shrink-0 rounded-full ${live && ai?.provider === 'claude-code' ? 'bg-ink' : 'bg-neutral'}`} />
-      <span data-measure="ai-pill" data-testid={live === undefined ? undefined : 'ai-pill'} className="truncate">{pill}</span>
-    </span>
   )
 }
 
@@ -384,8 +359,7 @@ function EditorRight() {
       <LiveAiSwitch />
       <BridgePill />
       <Button size="sm" variant="ghost" className="text-ink-2 aria-pressed:bg-hover aria-pressed:text-ink" aria-pressed={compareOpen} onClick={toggleCompare}>
-        {/* Below 1360px the icon goes, so the pill keeps its words at 1280 (Task 13 measurement). */}
-        <Columns2 className="max-[1359px]:hidden" />Compare
+        <Columns2 />Compare
       </Button>
       <FileMenu />
     </>

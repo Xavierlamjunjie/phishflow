@@ -30,7 +30,7 @@ const MARGIN = 24
 /** Room the minimap needs beside the graph: its width plus 16px on both sides. */
 const MINIMAP_ROOM = MINIMAP_W + 32
 
-/* ---------- shared chrome: background dots, controls, minimap (also used by the ?layout preview) ---------- */
+/* ---------- chrome: background dots, controls, minimap ---------- */
 
 export function CanvasChrome({ showMinimap, lookOf, onFitView }: {
   showMinimap: boolean

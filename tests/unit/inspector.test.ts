@@ -39,7 +39,7 @@ describe('configFields: generated from the value types in defaultConfig', () => 
     expect(configFields(node('lessons'))[0]).toMatchObject({ key: 'notes', kind: 'textarea', value: '' })
     expect(configFields(node('ai'))[0]).toMatchObject({ key: 'threshold', kind: 'number', value: 0.7, min: 0, max: 1 })
   })
-  it('switch labels: checks read as the preview does, containment controls use CONTROL_LABEL', () => {
+  it('switch labels: checks read as approved, containment controls use CONTROL_LABEL', () => {
     expect(configFields(node('headers')).map((f) => f.label)).toEqual(['SPF', 'DKIM', 'DMARC', 'Display name', 'Reply to'])
     expect(configFields(node('urls')).map((f) => f.label)).toEqual(['Expand shorteners', 'Lookalike check', 'Detonate'])
     expect(configFields(node('contain')).map((f) => f.label)).toEqual(

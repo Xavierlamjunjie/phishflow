@@ -28,7 +28,7 @@ const LABEL: Record<string, string> = {
   threshold: 'Advisory threshold', notes: 'Notes', notifyReporter: 'Notify reporter', orgWideWarning: 'Org-wide warning',
 }
 
-/** "checkDisplayName" -> "Display name", "checkSpf" -> "SPF" (the ?layout preview's check labels). */
+/** "checkDisplayName" -> "Display name", "checkSpf" -> "SPF" (the approved check labels). */
 export const niceKey = (k: string) => cap(k.replace(/^check/, '').replace(/([A-Z])/g, ' $1').trim().toLowerCase())
   .replace(/\b(spf|dkim|dmarc|url)\b/gi, (m) => m.toUpperCase())
 

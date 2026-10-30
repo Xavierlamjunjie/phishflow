@@ -4,8 +4,6 @@ import { toast } from 'sonner'
 import { Toaster } from '@/ui/components/ui/sonner'
 import { TooltipProvider } from '@/ui/components/ui/tooltip'
 import { useBridgePolling } from '@/ui/useBridge'
-import { LayoutPreview } from '@/ui/LayoutPreview'
-import { TokensPreview } from '@/ui/TokensPreview'
 import { flushAutosave, useAppStore } from '@/state/store'
 import { TopBar } from '@/ui/TopBar'
 import { Palette } from '@/ui/Palette'
@@ -21,10 +19,6 @@ import { ComparePanel } from '@/ui/ComparePanel'
 import { scheduleFacts } from '@/ui/replayFacts'
 import { issueText } from '@/ui/replayView'
 import { useReplayView, useShownAi } from '@/ui/useReplay'
-
-// TEMPORARY: `?tokens` shows the design-token preview and `?layout` the static dashboard layout (Task 9).
-// Kept as the visual reference for Tasks 10-12 (controller ruling R20); Task 14 removes both.
-const params = new URLSearchParams(window.location.search)
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t.closest('input, textarea, select, [role="combobox"]') !== null)
@@ -145,7 +139,7 @@ function EditorTimeline() {
     : undefined
   return (
     <Timeline rows={rows} running={running} clock={clock} run={facts ? run : 'ready'} selectedNodeId={selectedNodeId}
-      onSelect={select} open={open} onToggle={() => setOpen((v) => !v)} scroll
+      onSelect={select} open={open} onToggle={() => setOpen((v) => !v)}
       empty="No replay yet. Press Replay to race the defence against the attack on the case clock." />
   )
 }
@@ -192,8 +186,6 @@ function Editor() {
 }
 
 export function App() {
-  if (params.has('tokens')) return <TokensPreview />
-  if (params.has('layout')) return <LayoutPreview />
   return (
     <ReactFlowProvider>
       <TooltipProvider delayDuration={300}>

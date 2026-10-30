@@ -17,7 +17,7 @@ const out = simulate(PB, CASE, 'assume-breach', CASE.cachedAi!)
 if (!out.ok) throw new Error('shipped playbook must simulate')
 const R = out as ReplayResult
 
-/** Visible text of the inspector for a node at a clock (editor mode and the read-only preview mode). */
+/** Visible text of the inspector for a node at a clock (editor mode and read-only mode). */
 function render(nodeId: string, clock: number, editable: boolean) {
   const html = renderToStaticMarkup(
     <Inspector playbook={PB} caseFile={CASE} selectedNodeId={nodeId} output={R} clock={clock} complete={false}
