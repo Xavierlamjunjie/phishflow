@@ -9,31 +9,29 @@
 //   &evidence=open                expand the collapsible evidence section in the inspector
 // Every time, status, lead time and countdown below is derived from the real simulate() result for the
 // improved playbook in the assume-breach scenario, gated by the preview's case clock.
-// The node, edge, palette, top-bar frame, canvas chrome and inspector are the editor's own shared components
-// (PlaybookNodeView, FlowEdge, Palette, TopBar, Canvas, Inspector), so the preview and the app render from one source.
+// The node, edge, palette, top bar (frame, identity, replay controls, AI pill), attack strip, outcome banner,
+// timeline, canvas chrome and inspector are the editor's own shared components, and the node and edge looks come
+// from the shared replayView rules, so the preview and the app render from one source.
 import { Position, ReactFlow, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import {
-  Check, ChevronDown, Columns2, Crosshair, FileText, Hourglass, Pause, Play,
-  RotateCcw, ShieldCheck, ShieldX, StepForward, Timer,
-} from 'lucide-react'
+import { ChevronDown, Columns2, FileText } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
-import { simulate, CONTROL_LABEL, type ReplayResult, type TimelineEvent } from '@/domain/replay'
-import { NODE_TYPES } from '@/domain/nodeTypes'
-import type { CaseFile, ControlId, NistPhase, NodeStatus, Playbook, PlaybookNode } from '@/domain/types'
+import { simulate, type ReplayResult } from '@/domain/replay'
+import type { CaseFile, Playbook, PlaybookNode } from '@/domain/types'
 import caseJson from '@/cases/podesta-2016.json'
 import playbookJson from '@/playbooks/improved-credential-phish.json'
-import {
-  Glyph, HANDLE_Y, NODE_H, NODE_W, PHASE, PORT_X, STATUS, bandLabel, cap, nodeCodes, nodeSummary, providerName,
-  scenarioShort, t, t3,
-} from '@/ui/vocab'
-import { isResolved as resolved, nodeTypes, type NodeLook, type PlaybookFlowNode, type Port } from '@/ui/PlaybookNodeView'
+import { HANDLE_Y, NODE_H, NODE_W, PORT_X, cap, nodeCodes, scenarioShort } from '@/ui/vocab'
+import { nodeTypes, type NodeLook, type PlaybookFlowNode, type Port } from '@/ui/PlaybookNodeView'
 import { EDGE_STYLE, edgeTypes, type EdgeLook, type FlowEdgeData, type PlaybookFlowEdge } from '@/ui/FlowEdge'
 import { Palette } from '@/ui/Palette'
-import { FauxSelect, TopBarFrame, TopBarIdentity } from '@/ui/TopBar'
+import { AiPill, FauxSelect, ReplayControls, TopBarFrame, TopBarIdentity } from '@/ui/TopBar'
 import { CanvasChrome, MAX_ZOOM, MINIMAP_W, MIN_ZOOM } from '@/ui/Canvas'
 import { Inspector } from '@/ui/Inspector'
-import { STEP_BLOCKED, STEP_EVENT, STEP_SHORT, controlText, mins, replayFacts } from '@/ui/replayFacts'
+import { AttackStrip } from '@/ui/AttackStrip'
+import { OutcomeBanner } from '@/ui/OutcomeBanner'
+import { Timeline, timelineRows } from '@/ui/Timeline'
+import { EDGE_RANK, edgeLooker, nodeReplayView } from '@/ui/replayView'
+import { replayFacts, type RunState } from '@/ui/replayFacts'
 
 /* ================= inputs ================= */
 
@@ -45,7 +43,6 @@ const SIM = simulate(PLAYBOOK, CASE, SCENARIO, CASE.cachedAi!)
 const R = SIM.ok ? SIM : null
 
 const LAST_EVENT = R ? Math.max(...R.events.map((e) => e.tMin)) : 0
-type RunState = 'ready' | 'running' | 'paused' | 'complete'
 const RUN: RunState = (() => {
   const s = q.get('state')
   if (s === 'ready' || s === 'running' || s === 'paused' || s === 'complete') return s
@@ -65,16 +62,7 @@ const PLAYBOOK_NAME = q.get('name') === 'long'
 /* ================= replay facts, derived from the engine and gated by the clock (shared rules) ================= */
 
 const F = R ? replayFacts(CASE, R, CLOCK, isComplete) : null
-const nodeById = (id: string) => PLAYBOOK.nodes.find((n) => n.id === id)!
-const stepById = (id: string) => F!.stepById(id)
-/** The event that stopped the chain, if any (engine output). */
-const stopEvent = F?.stopEvent
-const stepAt = (id: string) => F!.stepAt(id)
-const shown = (tMin: number) => tMin <= CLOCK
-const decider = (id: string) => F!.decider(id)
 const nodeLook = (id: string): NodeLook => F!.nodeLook(id)
-const stepLook = (s: CaseFile['attackChain'][number]) => F!.stepLook(s)
-const nextStep = () => F!.nextStep()
 
 /* ================= canvas layout (3 columns x 3 rows, wrap edges between rows) ================= */
 
@@ -89,47 +77,15 @@ const POS: Record<string, [number, number]> = {
 /** Node codes (DA-03): numbered per phase in playbook order, which is the grid's row-major order. */
 const codeOf = nodeCodes(PLAYBOOK.nodes)
 
-/* ================= node summaries (shared nodeSummary, fed from the replay) ================= */
-
-function summary(n: PlaybookNode, look: NodeLook): string {
-  const via = n.kind === 'decision'
-    ? R!.path.find((p) => p.nodeId !== n.id && PLAYBOOK.edges.find((e) => e.id === p.viaEdgeId)?.source === n.id)
-    : undefined
-  return nodeSummary(n, { result: R!.nodeResults[n.id], done: resolved(look) || look === 'pending', ai: CASE.cachedAi,
-    routedTo: via ? nodeById(via.nodeId).label : undefined })
-}
-
 /* ================= graph from the playbook + simulate() ================= */
 
 /** What the shared node draws, derived from the engine result and gated by the preview's case clock. */
 function nodeData(n: PlaybookNode, ports: Port[]): PlaybookFlowNode['data'] {
-  const look = nodeLook(n.id)
-  const r = R!.nodeResults[n.id]
-  const ai = CASE.cachedAi!
-  const done = resolved(look)
-  return {
-    pnode: n, ports, clipPorts: true, code: codeOf[n.id], look, summary: summary(n, look),
-    aiScore: n.kind === 'aiTriage' && done ? `${ai.label} ${ai.score.toFixed(2)}` : undefined,
-    verdict: n.kind === 'humanVerdict' && done && r.verdict ? cap(r.verdict) : undefined,
-    until: look === 'running' ? r.endMin! : undefined,
-    // Case time of the result: when it became known, never backdated to the control time.
-    resultAt: done && look !== 'not-reached' && r.endMin !== null ? Math.max(r.endMin, decider(n.id).at) : null,
-  }
+  return { pnode: n, ports, clipPorts: true, code: codeOf[n.id], ...nodeReplayView(PLAYBOOK, F!, CASE.cachedAi, n) }
 }
 
 function buildGraph(): { nodes: PlaybookFlowNode[]; edges: PlaybookFlowEdge[] } {
-  const onPath = new Map(R!.path.filter((s) => s.viaEdgeId).map((s) => [s.viaEdgeId!, s.nodeId]))
-  const lookOf = (e: Playbook['edges'][number]): EdgeLook => {
-    const target = onPath.get(e.id)
-    if (target) {
-      const l = nodeLook(target)
-      if (l === 'running') return 'active'
-      if (l === 'waiting') return 'idle'
-      return e.branch ? 'taken' : 'traversed'
-    }
-    const src = nodeLook(e.source)
-    return src === 'running' || src === 'waiting' ? 'idle' : 'not-taken'
-  }
+  const lookOf: (e: Playbook['edges'][number]) => EdgeLook = edgeLooker(F!)
   const portColor = (b: string) => {
     const e = PLAYBOOK.edges.find((x) => x.source === 'decision' && x.branch === b)
     return e ? EDGE_STYLE[lookOf(e)].stroke : 'var(--pf-border-strong)'
@@ -178,31 +134,13 @@ function buildGraph(): { nodes: PlaybookFlowNode[]; edges: PlaybookFlowEdge[] } 
     return edge
   })
   // Quiet edges first so the travelled path draws on top.
-  const rank: Record<EdgeLook, number> = { 'not-taken': 0, idle: 1, traversed: 2, taken: 3, active: 4 }
-  edges.sort((a, b) => rank[a.data!.look] - rank[b.data!.look])
+  edges.sort((a, b) => EDGE_RANK[a.data!.look] - EDGE_RANK[b.data!.look])
   return { nodes, edges }
 }
 
-/* ================= top bar (rule 1: one row, reserved widths; frame and identity group are shared) ================= */
-
-function StateChip() {
-  const S = {
-    ready: { label: 'Ready', cls: 'border-line-strong text-ink-2', dot: 'bg-ink-3' },
-    running: { label: 'Running', cls: 'border-running text-running', dot: 'bg-running' },
-    paused: { label: 'Paused', cls: 'border-line-strong text-ink', dot: 'bg-ink' },
-    complete: { label: 'Complete', cls: 'border-line-strong text-ink', dot: 'bg-ink' },
-  }[RUN]
-  return (
-    <span data-measure="state-chip" className={`inline-flex h-6 w-[var(--pf-state-chip-w)] shrink-0 items-center justify-center gap-1.5 rounded-[var(--pf-radius-control)] border ${bandLabel} ${S.cls}`}>
-      <span className={`size-1.5 rounded-[1px] ${S.dot}`} />{S.label}
-    </span>
-  )
-}
+/* ================= top bar (rule 1: one row, reserved widths; shared frame, identity, controls and AI pill) ================= */
 
 function TopBar() {
-  const ai = CASE.cachedAi!
-  const provider = providerName(ai)
-  const pill = `AI · ${provider}${ai.model ? ` · ${ai.model}` : ''}`
   const scenario = CASE.scenarios.find((s) => s.id === SCENARIO)!
   return (
     <TopBarFrame
@@ -215,27 +153,11 @@ function TopBar() {
         } />
       }
       // Centre: replay controls · case clock · state chip
-      centre={
-        <>
-          {RUN === 'running' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Pause />Pause</Button>}
-          {RUN === 'paused' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Play />Resume</Button>}
-          {RUN === 'ready' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><Play />Replay</Button>}
-          {RUN === 'complete' && <Button size="sm" className="w-[var(--pf-replay-btn-w)]"><RotateCcw />Replay</Button>}
-          <Button size="sm" variant="secondary"><StepForward />Step</Button>
-          <Button size="sm" variant="ghost"><RotateCcw />Reset</Button>
-          <FauxSelect className="w-[56px]"><span className="font-mono">1×</span></FauxSelect>
-          <span data-measure="clock" className="w-[var(--pf-clock-w)] shrink-0 text-center font-mono text-lg font-medium text-signal">{t3(CLOCK)}</span>
-          <StateChip />
-        </>
-      }
+      centre={<ReplayControls run={RUN} clock={CLOCK} speed={1} />}
       // Right, quieter: AI provenance · Compare · File menu
       right={
         <>
-          <span title={`AI triage source: ${provider}${ai.model ? ` (${ai.model})` : ''}. Advisory only; a person decides.`}
-            className="flex h-7 max-w-[var(--pf-ai-pill-max-w)] min-w-0 items-center gap-1.5 rounded-[var(--pf-radius-control)] border border-line px-2 text-xs text-ink-2">
-            <span className="size-1.5 shrink-0 rounded-full bg-neutral" />
-            <span data-measure="ai-pill" className="truncate">{pill}</span>
-          </span>
+          <AiPill ai={CASE.cachedAi!} />
           <Button size="sm" variant="ghost" className="text-ink-2"><Columns2 />Compare</Button>
           <Button size="sm" variant="ghost" className="text-ink-2" aria-haspopup="menu" title="Save, Load, Export SOP"><FileText />File<ChevronDown className="text-ink-3" /></Button>
         </>
@@ -244,184 +166,13 @@ function TopBar() {
   )
 }
 
-/* ================= attack-chain strip ================= */
+/* ================= timeline (rule 2: control time and result time are separate rows; shared rows and component) ================= */
 
-/** Controls that stopped the chain and when the first of them went live (for the outcome cell). */
-function stopFacts() {
-  if (!stopEvent) return null
-  const step = stepById(stopEvent.stepId!)
-  const live = (k: ControlId) => {
-    const times = Object.values(R!.nodeResults).filter((r) => r.controls.includes(k) && r.endMin !== null).map((r) => r.endMin!)
-    return times.length ? Math.min(...times) : null
-  }
-  const hit = step.preventedBy.filter((k) => (live(k) ?? Infinity) <= stopEvent.tMin)
-  const at = Math.min(...hit.map((k) => live(k)!))
-  return { step, hit, at, lead: stopEvent.tMin - at }
-}
-
-function OutcomeCell() {
-  if (isComplete) {
-    const stopped = R!.outcome.kind === 'stopped'
-    const f = stopFacts()
-    const css = stopped ? 'caught' : 'missed'
-    const I = stopped ? ShieldCheck : ShieldX
-    // The outcome banner: at completion the strip's last cell widens and takes the outcome type.
-    return (
-      <div data-measure="outcome-banner" className="flex w-[var(--pf-strip-outcome-w)] shrink-0 items-center gap-2.5 px-3"
-        style={{ background: `var(--pf-status-${css}-wash)`, boxShadow: `inset 0 -2px 0 var(--pf-status-${css}-line)` }} title={R!.outcome.reason}>
-        <I size={24} strokeWidth={2} style={{ color: `var(--pf-status-${css})` }} aria-hidden />
-        <span className="text-2xl font-bold uppercase tracking-[0.02em] [font-stretch:var(--pf-stretch-wide)]" style={{ color: `var(--pf-status-${css})` }}>
-          {stopped ? 'Stopped' : 'Breach'}
-        </span>
-        <span className="ml-1 flex min-w-0 flex-col text-xs leading-4 whitespace-nowrap">
-          {stopped && f ? (
-            <>
-              <span className="text-ink">{STEP_EVENT[f.step.id]} blocked <span className="font-mono">{t(stopEvent!.tMin)}</span></span>
-              <span className="text-ink-2">{f.hit.map((k) => CONTROL_LABEL[k]).join(' + ')} <span className="font-mono">{t(f.at)}</span></span>
-            </>
-          ) : <span className="text-ink">{R!.outcome.reason}</span>}
-        </span>
-      </div>
-    )
-  }
-  const next = nextStep()
-  // Rule 4: event name, scheduled time and countdown. Nothing else.
-  return (
-    <div data-measure="next-attack" className="flex w-[var(--pf-strip-next-w)] shrink-0 flex-col justify-center gap-0.5 bg-shell px-3" style={{ boxShadow: 'inset 0 -2px 0 var(--pf-border-strong)' }}>
-      <span className={`${bandLabel} text-ink-2`}>Next attack</span>
-      {next ? (
-        <span className="flex items-baseline gap-2 text-xs whitespace-nowrap">
-          <span className="font-semibold text-ink">{STEP_SHORT[next.step.id]}</span>
-          <span className="font-mono text-ink-2">{t(next.at)}</span>
-          {RUN !== 'ready' && <span className="ml-auto font-mono text-signal">in {mins(next.at - Math.max(0, CLOCK))}</span>}
-        </span>
-      ) : <span className="text-xs text-ink-2">No further attack steps</span>}
-    </div>
-  )
-}
-
-function AttackStrip() {
-  return (
-    <div className="flex h-[var(--pf-strip-h)] shrink-0 items-stretch gap-px border-b border-line bg-line">
-      <div className="flex w-[var(--pf-strip-label-w)] shrink-0 flex-col justify-center bg-shell px-3">
-        <span className={`${bandLabel} text-ink-2`}>Attack chain</span>
-        <span className="text-xs text-ink-3">{scenarioShort(SCENARIO, CASE.scenarios.find((s) => s.id === SCENARIO)!.label)}</span>
-      </div>
-      {CASE.attackChain.map((s) => {
-        const look = stepLook(s)
-        const sched = look === 'scheduled'
-        const css = sched ? null : STATUS[look].css
-        const dim = look === 'not-reached' || sched
-        const at = stepAt(s.id)
-        return (
-          <div key={s.id} data-measure="strip-cell" className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2.5"
-            style={{ background: dim ? 'var(--pf-surface-shell)' : `var(--pf-status-${css}-wash)`, boxShadow: `inset 0 -2px 0 ${sched ? 'var(--pf-border-strong)' : `var(--pf-status-${css}-line)`}` }}>
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              {sched ? <Hourglass size={13} className="shrink-0 text-ink-3" aria-hidden /> : <Glyph status={look} />}
-              <span className="font-mono text-2xs" style={{ color: sched ? 'var(--pf-text-tertiary)' : `var(--pf-status-${css})` }}>{s.attackId}</span>
-              <span className="ml-auto font-mono text-2xs text-ink-2">{look === 'not-reached' || at === null ? '' : t(at)}</span>
-            </div>
-            <span data-measure="strip-label" title={s.label} className={`truncate text-xs font-semibold ${dim ? 'text-ink-3' : 'text-ink'}`}>
-              {look === 'not-reached' ? 'Not reached' : look === 'caught' ? STEP_BLOCKED[s.id] ?? `${s.label}: prevented` : STEP_SHORT[s.id] ?? s.label}
-            </span>
-          </div>
-        )
-      })}
-      <OutcomeCell />
-    </div>
-  )
-}
-
-
-/* ================= timeline (rule 2: control time and result time are separate rows) ================= */
-
-type Row = { tMin: number; lane: 'attack' | NistPhase | 'now'; text: string; code: string; status: NodeStatus | 'pending' | 'applied' | null; nodeId?: string; order: number }
-
-function timelineRows(): Row[] {
-  const rows: Row[] = []
-  R!.events.forEach((e: TimelineEvent, i) => {
-    if (e.side === 'attack') {
-      const step = stepById(e.stepId!)
-      rows.push({ tMin: e.tMin, lane: 'attack', text: controlText(e.text), code: e.attackId ?? '', order: i * 3 + 1,
-        status: e.status === 'prevented' ? 'caught' : step.preventedBy.length === 0 ? 'neutral' : 'missed' })
-      return
-    }
-    const n = nodeById(e.nodeId!)
-    const r = R!.nodeResults[n.id]
-    const d = decider(n.id)
-    const phase = NODE_TYPES[n.kind].phase
-    if (r.controls.length > 0 && d.at > e.tMin) {
-      rows.push({ tMin: e.tMin, lane: phase, nodeId: n.id, code: codeOf[n.id], status: shown(d.at) ? 'applied' : 'pending', order: i * 3,
-        text: `${n.label}: controls applied · ${summary(n, 'pending')}` })
-      const how = r.status === 'caught' && stopEvent
-        ? `${STEP_EVENT[stopEvent.stepId!]} prevented · control lead time ${mins(stopEvent.tMin - r.endMin!)}`
-        : r.note
-      rows.push({ tMin: d.at, lane: phase, nodeId: n.id, code: codeOf[n.id], status: r.status, order: 10_000 + i,
-        text: `${n.label} result: ${how}` })
-      return
-    }
-    // Short row text: analysis rows give the finding count and the node's summary; full text is in the inspector.
-    let text = `${n.label}: ${controlText(e.text.slice(e.text.indexOf(': ') + 2))}`
-    if ((n.kind === 'headerAnalysis' || n.kind === 'urlAnalysis') && r.evidence.length)
-      text = `${n.label}: ${r.evidence.length} findings · ${summary(n, r.status)}`
-    if (n.kind === 'humanVerdict' && r.verdict) {
-      const strength = /strength ([\d.]+)/.exec(r.note)?.[1]
-      text = `${n.label}: ${r.verdict}${strength ? `, evidence ${strength}` : ''}`
-    }
-    if (r.status === 'too-late' && d.stepId) text += ` · too late for ${STEP_EVENT[d.stepId].toLowerCase()} (${t(stepAt(d.stepId)!)})`
-    rows.push({ tMin: e.tMin, lane: phase, nodeId: n.id, code: codeOf[n.id], status: r.status, order: i * 3, text })
-  })
-  return rows.filter((r) => shown(r.tMin)).sort((a, b) => a.tMin - b.tMin || a.order - b.order)
-}
-
-function Timeline() {
-  const all = timelineRows()
+function PreviewTimeline() {
   const running = !isComplete ? PLAYBOOK.nodes.find((n) => nodeLook(n.id) === 'running') : undefined
-  const visible = all.slice(-(running ? 7 : 8))
-  const lane = (r: Row) => {
-    if (r.lane === 'attack') return <><Crosshair size={12} aria-hidden />Attack</>
-    if (r.lane === 'now') return <><Timer size={12} aria-hidden />Now</>
-    const P = PHASE[r.lane]
-    return <><span className="size-2 shrink-0 rounded-[1px]" style={{ background: `var(--pf-phase-${P.css})` }} />Defence {P.code}</>
-  }
-  const statusCell = (s: Row['status']) => {
-    if (!s) return <span />
-    if (s === 'applied') return <span className={`flex items-center gap-1 ${bandLabel} text-pending`}><Check size={12} aria-hidden />Applied</span>
-    if (s === 'pending') return <span className={`flex items-center gap-1 ${bandLabel} text-pending`}><Hourglass size={12} aria-hidden />Pending</span>
-    return <span className={`flex items-center gap-1 ${bandLabel}`} style={{ color: `var(--pf-status-${STATUS[s].css})` }}><Glyph status={s} size={12} />{STATUS[s].label}</span>
-  }
-  const grid = 'grid h-[var(--pf-timeline-row-h)] grid-cols-[52px_96px_minmax(0,1fr)_72px_92px] items-center gap-2 px-3 text-xs'
   return (
-    <section className="flex h-[var(--pf-timeline-h)] shrink-0 flex-col border-t border-line bg-shell">
-      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3">
-        <ChevronDown size={14} className="text-ink-3" aria-hidden />
-        <h2 className="text-xs font-semibold text-ink">Incident timeline</h2>
-        <span className="text-xs text-ink-3">{all.length} events · case clock, minutes from delivery</span>
-        <span className="ml-auto text-xs text-ink-3">{RUN === 'running' ? 'Following latest' : RUN === 'paused' ? 'Paused' : ''}</span>
-      </header>
-      <ol className="min-h-0 flex-1 overflow-hidden">
-        {visible.map((r, i) => (
-          <li key={i} className={`${grid} border-b border-line/60`}
-            style={r.nodeId === SELECT ? { background: 'var(--pf-accent-wash)' } : undefined}>
-            <span className="font-mono text-ink-2">{t3(r.tMin)}</span>
-            <span className={`flex items-center gap-1.5 ${bandLabel}`}
-              style={{ color: r.lane === 'attack' ? 'var(--pf-text-secondary)' : `var(--pf-phase-${PHASE[r.lane as NistPhase].css})` }}>{lane(r)}</span>
-            <span data-measure="timeline-text" className="truncate text-ink" title={r.text}>{r.text}</span>
-            <span className="font-mono text-2xs text-ink-3">{r.code}</span>
-            {statusCell(r.status)}
-          </li>
-        ))}
-        {running && (
-          <li className={`${grid} text-running`}>
-            <span className="font-mono">{t3(CLOCK)}</span>
-            <span className={`flex items-center gap-1.5 ${bandLabel}`}>{lane({ lane: 'now' } as Row)}</span>
-            <span className="truncate">{running.label} running until {t(R!.nodeResults[running.id].endMin!)}</span>
-            <span className="font-mono text-2xs">{codeOf[running.id]}</span>
-            <span />
-          </li>
-        )}
-      </ol>
-    </section>
+    <Timeline rows={timelineRows(PLAYBOOK, F!, CASE.cachedAi, codeOf)} clock={CLOCK} run={RUN} selectedNodeId={SELECT}
+      running={running && { label: running.label, until: R!.nodeResults[running.id].endMin!, code: codeOf[running.id] }} />
   )
 }
 
@@ -438,7 +189,8 @@ export function LayoutPreview() {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-shell text-ink">
       <TopBar />
-      <AttackStrip />
+      <AttackStrip caseFile={CASE} scenarioId={SCENARIO} facts={F!} run={RUN} clock={CLOCK}
+        outcome={isComplete ? <OutcomeBanner result={R} facts={F!} /> : undefined} />
       <div className="flex min-h-0 flex-1">
         <Palette open={PALETTE_OPEN} />
         <main className="flex min-w-0 flex-1 flex-col">
@@ -451,7 +203,7 @@ export function LayoutPreview() {
               <CanvasChrome showMinimap={showMinimap} lookOf={(n: Node) => nodeLook(n.id)} />
             </ReactFlow>
           </div>
-          <Timeline />
+          <PreviewTimeline />
         </main>
         <Inspector playbook={PLAYBOOK} caseFile={CASE} selectedNodeId={SELECT} output={R} clock={CLOCK} complete={isComplete} evidenceOpen={EVIDENCE_OPEN} />
       </div>

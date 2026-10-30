@@ -4,7 +4,9 @@
 import { Position } from '@xyflow/react'
 import type { Playbook, PlaybookEdge, PlaybookNode, TriageResult, Verdict } from '@/domain/types'
 import type { NodeLook, PlaybookFlowNode, Port } from '@/ui/PlaybookNodeView'
-import { EDGE_STYLE, type FlowEdgeData, type PlaybookFlowEdge, type Pt, type Route } from '@/ui/FlowEdge'
+import { EDGE_STYLE, type EdgeLook, type FlowEdgeData, type PlaybookFlowEdge, type Pt, type Route } from '@/ui/FlowEdge'
+import type { ReplayFacts } from '@/ui/replayFacts'
+import { EDGE_RANK, edgeLooker, nodeReplayView } from '@/ui/replayView'
 import { EDGE_DETOUR, HANDLE_Y, NODE_H, NODE_W, PORT_X, cap, nodeCodes, nodeSummary } from '@/ui/vocab'
 
 const VERDICTS: readonly Verdict[] = ['malicious', 'suspicious', 'benign']
@@ -50,13 +52,23 @@ export interface EditorGraphInput {
   playbook: Playbook
   /** AI triage shown on the AI node's summary line (resolved replay AI, or the offline cached result). */
   ai: TriageResult | null
+  /** Clock-gated replay facts for this playbook. Omitted: the idle Ready look. */
+  facts?: ReplayFacts | null
+  /** Nodes named by a graph issue that stopped the replay. */
+  flagged?: ReadonlySet<string>
+  /** Token travel per edge in ms (700 / speed). 0: the token steps (reduced motion). */
+  tokenMs?: number
 }
 
-/** Idle editor graph: every node in the pre-replay Ready look (`waiting`), every edge idle. */
-export function buildEditorGraph({ playbook, ai }: EditorGraphInput): { nodes: PlaybookFlowNode[]; edges: PlaybookFlowEdge[] } {
+/**
+ * The editor graph. Without facts: every node in the pre-replay Ready look (`waiting`), every edge idle. With
+ * facts: node looks, summaries and edge looks at the replay clock (shared replayView rules, as in ?layout).
+ */
+export function buildEditorGraph({ playbook, ai, facts, flagged, tokenMs = 0 }: EditorGraphInput): { nodes: PlaybookFlowNode[]; edges: PlaybookFlowEdge[] } {
   const byId = new Map(playbook.nodes.map((n) => [n.id, n]))
   const codes = nodeCodes(playbook.nodes)
   const look: NodeLook = 'waiting'
+  const edgeLook: (e: PlaybookEdge) => EdgeLook = facts ? edgeLooker(facts) : () => 'idle'
 
   const edges: PlaybookFlowEdge[] = []
   /** Per target node: x offset of its top port, aligned with the incoming source port so the drop is straight. */
@@ -70,15 +82,22 @@ export function buildEditorGraph({ playbook, ai }: EditorGraphInput): { nodes: P
       const off = bottomPortX(src, w.sourceHandle) - tgt.position.x
       if (off >= 16 && off <= NODE_W - 16) topPortX.set(tgt.id, off)
     }
-    const data: FlowEdgeData = { look: 'idle', route: w.route }
+    const data: FlowEdgeData = { look: edgeLook(e), route: w.route }
+    if (data.look === 'active') data.tokenMs = tokenMs
     if (w.labelAt) data.labelAt = w.labelAt
     if (src.kind === 'decision' && e.branch) Object.assign(data, { label: cap(e.branch), chip: 'branch' })
     if (src.kind === 'aiTriage' && tgt.kind === 'humanVerdict') Object.assign(data, { label: 'Advisory input', chip: 'note' })
     edges.push({ id: e.id, source: e.source, target: e.target, type: 'playbook', sourceHandle: w.sourceHandle, targetHandle: w.targetHandle, data })
   }
 
-  const branchColor = (id: string, b: Verdict) =>
-    playbook.edges.some((e) => e.source === id && e.branch === b) ? EDGE_STYLE.idle.stroke : 'var(--pf-border-strong)'
+  // Quiet edges first, so the travelled path draws on top.
+  edges.sort((a, b) => EDGE_RANK[a.data!.look] - EDGE_RANK[b.data!.look])
+
+  /** A Decision port takes its branch edge's line colour (bone when taken), or the outline when unconnected. */
+  const branchColor = (id: string, b: Verdict) => {
+    const e = playbook.edges.find((x) => x.source === id && x.branch === b)
+    return e ? EDGE_STYLE[edgeLook(e)].stroke : 'var(--pf-border-strong)'
+  }
 
   const nodes: PlaybookFlowNode[] = playbook.nodes.map((n) => {
     const tt = topPortX.get(n.id)
@@ -99,7 +118,11 @@ export function buildEditorGraph({ playbook, ai }: EditorGraphInput): { nodes: P
         ]
     return {
       id: n.id, type: 'playbook', position: { x: n.position.x, y: n.position.y },
-      data: { pnode: n, ports: [...targets, ...sources], code: codes[n.id], look, summary: nodeSummary(n, { done: false, ai }) },
+      data: {
+        pnode: n, ports: [...targets, ...sources], code: codes[n.id],
+        ...(facts && facts.result.nodeResults[n.id] ? nodeReplayView(playbook, facts, ai, n) : { look, summary: nodeSummary(n, { done: false, ai }) }),
+        ...(flagged?.has(n.id) ? { flagged: true } : {}),
+      },
     }
   })
   return { nodes, edges }

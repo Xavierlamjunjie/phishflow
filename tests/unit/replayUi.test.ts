@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import caseJson from '../../src/cases/podesta-2016.json'
+import improved from '../../src/playbooks/improved-credential-phish.json'
+import { simulate } from '../../src/domain/replay'
+import { validatePlaybook } from '../../src/domain/graph'
+import type { CaseFile, Playbook } from '../../src/domain/types'
+import { issueText, edgeLooker } from '../../src/ui/replayView'
+import { replayFacts, scheduleFacts } from '../../src/ui/replayFacts'
+import { timelineRows } from '../../src/ui/Timeline'
+import { compareShipped } from '../../src/ui/ComparePanel'
+import { panToShow } from '../../src/ui/Canvas'
+import { buildEditorGraph } from '../../src/ui/flowGraph'
+import { nodeCodes } from '../../src/ui/vocab'
+
+const CASE = caseJson as unknown as CaseFile
+const PB = () => structuredClone(improved) as unknown as Playbook
+const AI = CASE.cachedAi!
+
+describe('graph issues name steps by label (CP1)', () => {
+  it('a cycle reads as labels with arrows and the word cycle, never ids', () => {
+    const p = PB()
+    p.edges.push({ id: 'back', source: 'lessons', target: 'intake' })
+    const texts = validatePlaybook(p).map((i) => issueText(i, p))
+    const cycle = texts.find((t) => /cycle/i.test(t))!
+    expect(cycle).toContain('Lessons learned')
+    expect(cycle).toContain('→')
+    expect(cycle).not.toMatch(/\blessons\b|\bintake\b|->/)
+  })
+  it('an unreachable step is named by label', () => {
+    const p = PB()
+    p.edges = p.edges.filter((e) => e.target !== 'headers')
+    const texts = validatePlaybook(p).map((i) => issueText(i, p)).join(' ')
+    expect(texts).toContain('Report button')
+    expect(texts).not.toContain('intake')
+  })
+})
+
+describe('strip schedule before a replay', () => {
+  it('assume breach: delivery T+0, click T+10, login T+120', () => {
+    const f = scheduleFacts(CASE, 'assume-breach')
+    expect(f.stepAt('delivered')).toBe(0)
+    expect(f.stepAt('click')).toBe(10)
+    expect(f.stepAt('attackerLogin')).toBe(120)
+    expect(f.stepLook(CASE.attackChain[3])).toBe('scheduled')
+    expect(f.nextStep()?.step.id).toBe('delivered')
+  })
+  it('historical: the click waits on a verdict, so it has no time yet', () => {
+    const f = scheduleFacts(CASE, 'historical')
+    expect(f.stepAt('click')).toBeNull()
+    expect(f.stepAt('mailboxCollection')).toBeNull()
+  })
+})
+
+describe('clock-gated canvas and timeline', () => {
+  const R = simulate(PB(), CASE, 'assume-breach', AI)
+  if (!R.ok) throw new Error('sim failed')
+  it('at T+105 the contain -> notify edge is active, the malicious branch taken, the others not taken', () => {
+    const F = replayFacts(CASE, R, 105)
+    const look = edgeLooker(F)
+    const e = (s: string, t: string) => PB().edges.find((x) => x.source === s && x.target === t)!
+    expect(look(e('contain', 'notify'))).toBe('active')
+    expect(look(PB().edges.find((x) => x.branch === 'malicious')!)).toBe('taken')
+    expect(look(PB().edges.find((x) => x.branch === 'benign')!)).toBe('not-taken')
+    expect(look(e('notify', 'lessons'))).toBe('idle')
+  })
+  it('the editor graph at T+105: Containment pending, the active edge carries the token time', () => {
+    const p = PB()
+    const g = buildEditorGraph({ playbook: p, ai: AI, facts: replayFacts(CASE, R, 105), tokenMs: 350 })
+    expect(g.nodes.find((n) => n.id === 'contain')!.data.look).toBe('pending')
+    expect(g.nodes.find((n) => n.id === 'notify')!.data.look).toBe('running')
+    const active = g.edges.filter((x) => x.data!.look === 'active')
+    expect(active).toHaveLength(1)
+    expect(active[0].data!.tokenMs).toBe(350)
+    // Quiet edges first: the active edge draws last.
+    expect(g.edges.at(-1)!.data!.look).toBe('active')
+  })
+  it('timeline rows never run ahead of the clock', () => {
+    const p = PB()
+    const rows = timelineRows(p, replayFacts(CASE, R, 105), AI, nodeCodes(p.nodes))
+    expect(rows.every((r) => r.tMin <= 105)).toBe(true)
+    expect(rows.filter((r) => r.nodeId === 'contain').map((r) => r.status)).toEqual(['pending'])
+    const done = timelineRows(p, replayFacts(CASE, R, 120), AI, nodeCodes(p.nodes))
+    expect(done.filter((r) => r.nodeId === 'contain').map((r) => r.status)).toEqual(['applied', 'caught'])
+  })
+})
+
+describe('compare', () => {
+  it('both shipped playbooks race with the same AI: 2016 breach, improved stopped', () => {
+    for (const sc of ['historical', 'assume-breach']) {
+      const [actual, better] = compareShipped(CASE, sc, AI)
+      expect(actual.playbook.name).toBe('2016 actual workflow')
+      expect(actual.result?.outcome.kind).toBe('breach')
+      expect(better.result?.outcome.kind).toBe('stopped')
+    }
+  })
+})
+
+describe('follow the token (R21: pan, never zoom)', () => {
+  const vp = { x: 0, y: 0, zoom: 1 }
+  it('no pan while the node is in view', () => {
+    expect(panToShow(vp, { x: 100, y: 100, w: 216, h: 124 }, 1000, 600)).toBeNull()
+  })
+  it('pans just enough to bring a node past the right or bottom edge into view', () => {
+    expect(panToShow(vp, { x: 900, y: 100, w: 216, h: 124 }, 1000, 600)).toEqual({ x: -140, y: 0, zoom: 1 })
+    expect(panToShow(vp, { x: 100, y: 560, w: 216, h: 124 }, 1000, 600)).toEqual({ x: 0, y: -108, zoom: 1 })
+  })
+  it('pans back for a node off the left edge', () => {
+    expect(panToShow({ x: -400, y: 0, zoom: 1 }, { x: 100, y: 100, w: 216, h: 124 }, 1000, 600)).toEqual({ x: -76, y: 0, zoom: 1 })
+  })
+})

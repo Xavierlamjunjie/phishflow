@@ -174,3 +174,41 @@ export function evidenceBefore(result: ReplayResult, nodeKindOf: (id: string) =>
   }
   return order.slice(0, upto).flatMap((id) => result.nodeResults[id]?.evidence ?? [])
 }
+
+/* ---------- run state and the pre-replay schedule (shared by the top bar, strip and timeline) ---------- */
+
+/** The player's state as the top bar's state chip names it (defined with the clock, in the store). */
+export type { RunState } from '@/state/store'
+
+/** What the attack strip reads: one look and one time per step, and the next step ahead of the clock. */
+export type StripFacts = Pick<ReplayFacts, 'stepLook' | 'stepAt' | 'nextStep'>
+
+/**
+ * The strip before any replay exists: every step scheduled. Times come from the scenario where the case fixes
+ * them (delivery at T+0, a fixed click and the steps timed after it); a click that waits on the verdict has no
+ * time yet.
+ */
+export function scheduleFacts(caseFile: CaseFile, scenarioId: string): StripFacts {
+  const chain = caseFile.attackChain
+  const scenario = caseFile.scenarios.find((s) => s.id === scenarioId)
+  const click = scenario?.click.mode === 'fixed' ? scenario.click.atMin : null
+  const clickIdx = chain.findIndex((s) => s.id === 'click')
+  const stepAt = (id: string): number | null => {
+    const i = chain.findIndex((s) => s.id === id)
+    if (i < 0) return null
+    if (i < clickIdx) return 0
+    if (click === null) return null
+    return id === 'click' ? click : click + (chain[i].afterClickMin ?? 0)
+  }
+  return {
+    stepLook: () => 'scheduled',
+    stepAt,
+    nextStep: () => {
+      for (const s of chain) {
+        const at = stepAt(s.id)
+        if (at !== null) return { step: s, at }
+      }
+      return null
+    },
+  }
+}

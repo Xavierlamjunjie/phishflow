@@ -166,6 +166,8 @@
     --xy-node-border-radius: var(--pf-radius-node);
     --xy-node-boxshadow-hover: none;
     --xy-node-boxshadow-selected: 0 0 0 2px var(--pf-surface-canvas), 0 0 0 4px var(--pf-accent);
+    /* A node named by a graph issue: the selection ring's form in the missed line (an invalid field, not a glow). */
+    --pf-flagged-ring: 0 0 0 2px var(--pf-surface-canvas), 0 0 0 4px var(--pf-status-missed-line);
     --xy-edge-stroke: var(--pf-edge-idle);
     --xy-edge-stroke-width: var(--pf-edge-width);
     --xy-edge-stroke-selected: var(--pf-accent);
@@ -217,6 +219,10 @@
 .pf-editor .react-flow__handle.connectingto,
 .pf-editor .react-flow__handle.valid {
     border-color: var(--pf-accent);
+}
+/* Resolve motion (DESIGN.md): the line colour arrives at once, the footer wash fades in. 0ms under reduced motion. */
+.pf-editor .pf-footer {
+    transition: background-color var(--pf-dur-resolve) var(--pf-ease-out);
 }
 .pf-editor .react-flow__node.dragging {
     border-radius: var(--pf-radius-node);

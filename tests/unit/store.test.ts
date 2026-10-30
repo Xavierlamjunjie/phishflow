@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import improved from '../../src/playbooks/improved-credential-phish.json'
-import { useAppStore } from '../../src/state/store'
+import {
+  CLOCK_RATE_MIN_PER_S, CLOCK_READY, advanceClock, nextEventTime, replayEnd, runStateOf, sameGraph, useAppStore,
+} from '../../src/state/store'
 import { AUTOSAVE_KEY, loadAutosave } from '../../src/state/autosave'
 import { NODE_TYPES } from '../../src/domain/nodeTypes'
 import type { Playbook } from '../../src/domain/types'
@@ -110,5 +112,152 @@ describe('store: autosave', () => {
     vi.advanceTimersByTime(1)
     const saved = loadAutosave(localStorage)
     expect(saved?.nodes.find((n) => n.id === 'headers')!.label).toBe('Second')
+  })
+})
+
+describe('store: replay clock (case minutes)', () => {
+  const runAssumeBreach = async (play = true) => {
+    S().setScenario('assume-breach')
+    await S().runReplay({ play })
+    const out = S().replay.output
+    if (!out?.ok) throw new Error('replay did not run')
+    return out
+  }
+
+  it('the improved assume-breach race takes 30 s at 1x (inside the 25-40 s brief)', () => {
+    expect(CLOCK_RATE_MIN_PER_S).toBe(4)
+    expect(120 / CLOCK_RATE_MIN_PER_S).toBe(30)
+  })
+
+  it('pure helpers: advanceClock scales by speed and clamps at the end; nextEventTime walks event times', async () => {
+    expect(advanceClock(0, 1000, 1, 120)).toBe(4)
+    expect(advanceClock(10, 500, 4, 120)).toBe(18)
+    expect(advanceClock(CLOCK_READY, 250, 2, 120)).toBe(2)
+    expect(advanceClock(119, 5000, 4, 120)).toBe(120)
+    expect(advanceClock(50, 0, 1, 120)).toBe(50)
+    const out = await runAssumeBreach(false)
+    expect(replayEnd(out)).toBe(120)
+    expect(nextEventTime(out, 0)).toBe(10)
+    expect(nextEventTime(out, 12.6)).toBe(45)
+    expect(nextEventTime(out, 107)).toBe(120)
+    expect(nextEventTime(out, 120)).toBe(120)
+  })
+
+  it('runReplay starts playing at T+0; tick advances the clock and completes at the last event', async () => {
+    await runAssumeBreach()
+    expect(S().replay.clockMin).toBe(0)
+    expect(S().replay.playing).toBe(true)
+    expect(runStateOf(S().replay)).toBe('running')
+    S().tick(2500) // 2.5 s at 1x = 10 case minutes
+    expect(S().replay.clockMin).toBe(10)
+    S().setSpeed(4)
+    S().tick(1000) // 16 minutes at 4x
+    expect(S().replay.clockMin).toBe(26)
+    S().tick(60_000)
+    expect(S().replay.clockMin).toBe(120)
+    expect(S().replay.playing).toBe(false)
+    expect(runStateOf(S().replay)).toBe('complete')
+  })
+
+  it('pause stops the clock; tick does nothing while paused; play resumes', async () => {
+    await runAssumeBreach()
+    S().tick(1000)
+    S().pause()
+    expect(runStateOf(S().replay)).toBe('paused')
+    S().tick(5000)
+    expect(S().replay.clockMin).toBe(4)
+    S().play()
+    S().tick(1000)
+    expect(S().replay.clockMin).toBe(8)
+  })
+
+  it('step pauses and jumps to the next event time; reset goes back to Ready and keeps the result', async () => {
+    await runAssumeBreach()
+    S().tick(1000) // T+4
+    S().step()
+    expect(S().replay.playing).toBe(false)
+    expect(S().replay.clockMin).toBe(10)
+    S().step()
+    expect(S().replay.clockMin).toBe(12)
+    S().step()
+    expect(S().replay.clockMin).toBe(45)
+    S().reset()
+    expect(S().replay.clockMin).toBe(CLOCK_READY)
+    expect(runStateOf(S().replay)).toBe('ready')
+    expect(S().replay.output?.ok).toBe(true)
+    S().step()
+    expect(S().replay.clockMin).toBe(0)
+  })
+
+  it('runReplay with play:false prepares the replay paused at T+0', async () => {
+    await runAssumeBreach(false)
+    expect(S().replay.clockMin).toBe(0)
+    expect(S().replay.playing).toBe(false)
+    expect(runStateOf(S().replay)).toBe('paused')
+  })
+
+  it('a broken graph never animates: the clock stays at Ready', async () => {
+    S().connect('lessons', 'intake')
+    await S().runReplay()
+    expect(S().replay.output?.ok).toBe(false)
+    expect(S().replay.playing).toBe(false)
+    expect(S().replay.clockMin).toBe(CLOCK_READY)
+    S().tick(5000)
+    S().step()
+    expect(S().replay.clockMin).toBe(CLOCK_READY)
+    expect(runStateOf(S().replay)).toBe('ready')
+  })
+})
+
+describe('store: R24, moving a node keeps the replay', () => {
+  it('moveNodes keeps the output and the clock; undo/redo of the move keep them too', async () => {
+    S().setScenario('assume-breach')
+    await S().runReplay({ play: false })
+    S().step(); S().step()
+    const out = S().replay.output
+    expect(out?.ok).toBe(true)
+    S().moveNodes({ lessons: { x: 640, y: 432 } })
+    expect(S().playbook.nodes.find((n) => n.id === 'lessons')!.position).toEqual({ x: 640, y: 432 })
+    expect(S().replay.output).toBe(out)
+    expect(S().replay.clockMin).toBe(12)
+    S().undo()
+    expect(S().playbook.nodes.find((n) => n.id === 'lessons')!.position).toEqual({ x: 640, y: 368 })
+    expect(S().replay.output).toBe(out)
+    S().redo()
+    expect(S().replay.output).toBe(out)
+  })
+
+  it('config, edge and node add/remove edits still clear the replay', async () => {
+    const edits: Array<() => void> = [
+      () => S().updateNode('headers', { config: { ...S().playbook.nodes.find((n) => n.id === 'headers')!.config, checkSpf: false } }),
+      () => S().updateNode('headers', { durationMin: 7 }),
+      () => S().removeEdges(['e-intake-headers']),
+      () => S().connect('headers', 'lessons'),
+      () => S().addNode('headerAnalysis', { x: 1200, y: 0 }),
+      () => S().removeNodes(['lessons']),
+    ]
+    for (const edit of edits) {
+      S().setPlaybook(base())
+      await S().runReplay({ play: false })
+      expect(S().replay.output?.ok).toBe(true)
+      edit()
+      expect(S().replay.output).toBeNull()
+      expect(S().replay.clockMin).toBe(CLOCK_READY)
+    }
+  })
+
+  it('sameGraph ignores positions only', () => {
+    const a = base()
+    const moved = { ...a, nodes: a.nodes.map((n) => ({ ...n, position: { x: n.position.x + 16, y: n.position.y } })) }
+    expect(sameGraph(a, moved)).toBe(true)
+    const relabelled = { ...a, nodes: a.nodes.map((n, i) => (i === 0 ? { ...n, label: 'X' } : n)) }
+    expect(sameGraph(a, relabelled)).toBe(false)
+  })
+
+  it('a move while the AI resolves does not discard the replay', async () => {
+    const pending = S().runReplay({ play: false })
+    S().moveNodes({ lessons: { x: 656, y: 368 } })
+    await pending
+    expect(S().replay.output?.ok).toBe(true)
   })
 })

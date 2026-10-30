@@ -15,8 +15,60 @@ export const AUTOSAVE_DEBOUNCE_MS = 500
 const VERDICTS: readonly Verdict[] = ['malicious', 'suspicious', 'benign']
 
 type XY = { x: number; y: number }
+export type Speed = 1 | 2 | 4
+
+/* ---------- the replay clock (case minutes from delivery) ---------- */
+
+/**
+ * Case minutes per real second at 1x. The improved playbook's assume-breach race ends at T+120, so it plays in
+ * 30 s at 1x (15 s at 2x, 7.5 s at 4x); the 2016 workflow's historical breach (T+195) takes about 49 s at 1x.
+ */
+export const CLOCK_RATE_MIN_PER_S = 4
+/** Clock value before the first event: Ready, nothing has happened on screen. */
+export const CLOCK_READY = -1
+
+/** The case time a replay completes at: its last engine event (0 for no events or no result). */
+export function replayEnd(output: ReplayOutput | null): number {
+  if (!output?.ok || output.events.length === 0) return 0
+  return Math.max(...output.events.map((e) => e.tMin))
+}
+
+/** The clock after dtMs of real time at a speed, never past the end. */
+export function advanceClock(clockMin: number, dtMs: number, speed: Speed, end: number): number {
+  if (!(dtMs > 0)) return Math.min(clockMin, end)
+  return Math.min(end, Math.max(0, clockMin) + (dtMs / 1000) * CLOCK_RATE_MIN_PER_S * speed)
+}
+
+/** The first engine event time strictly after the (whole-minute) clock; the end when none is left. */
+export function nextEventTime(output: ReplayOutput | null, clockMin: number): number {
+  if (!output?.ok) return clockMin
+  const now = Math.floor(clockMin)
+  const later = output.events.map((e) => e.tMin).filter((t) => t > now)
+  return later.length ? Math.min(...later) : replayEnd(output)
+}
+
+export type RunState = 'ready' | 'running' | 'paused' | 'complete'
+/** The state chip's word for a replay: no result or the Ready clock is Ready; the end is Complete. */
+export function runStateOf(r: Pick<ReplayState, 'output' | 'clockMin' | 'playing'>): RunState {
+  if (!r.output?.ok || r.clockMin < 0) return 'ready'
+  if (r.clockMin >= replayEnd(r.output)) return 'complete'
+  return r.playing ? 'running' : 'paused'
+}
+
+/** Two playbooks that differ only in node positions replay identically (ruling R24). */
+export function sameGraph(a: Playbook, b: Playbook): boolean {
+  if (a === b) return true
+  const strip = (p: Playbook) => JSON.stringify({ ...p, nodes: p.nodes.map(({ position: _p, ...n }) => n) })
+  return strip(a) === strip(b)
+}
+
 export interface ReplayState {
-  output: ReplayOutput | null; ai: ResolvedTriage | null; playhead: number; playing: boolean; speed: 1 | 2 | 4
+  output: ReplayOutput | null; ai: ResolvedTriage | null
+  /** Case clock in minutes from delivery; fractional while playing. CLOCK_READY = nothing has happened yet. */
+  clockMin: number
+  playing: boolean; speed: Speed
+  /** The AI triage is being resolved for a replay that is about to start. */
+  resolving: boolean
 }
 
 export interface AppState {
@@ -36,12 +88,23 @@ export interface AppState {
   moveNodes(positions: Record<string, XY>): void;
   renamePlaybook(name: string): void;
   select(id: string | null): void; setScenario(id: string): void; setAiMode(m: AiMode): void;
-  runReplay(): Promise<void>; step(): void; reset(): void; setSpeed(s: 1 | 2 | 4): void; toggleCompare(): void;
+  /** Resolve the AI, simulate and start at T+0 (paused there with play:false). A broken graph never animates. */
+  runReplay(opts?: { play?: boolean }): Promise<void>
+  play(): void; pause(): void
+  /** Advance the playing clock by dtMs of real time (the animation-frame driver calls this). */
+  tick(dtMs: number): void
+  /** Pause and jump to the next event time. */
+  step(): void
+  /** Back to the start (Ready); the result is kept so Step and Replay start from T+0. */
+  reset(): void
+  setSpeed(s: Speed): void; toggleCompare(): void;
   togglePalette(): void;
   undo(): void; redo(): void;
 }
 
-const IDLE_REPLAY: ReplayState = { output: null, ai: null, playhead: 0, playing: false, speed: 1 }
+const IDLE_REPLAY: ReplayState = { output: null, ai: null, clockMin: CLOCK_READY, playing: false, speed: 1, resolving: false }
+/** What every graph edit does to the replay: no result, back to Ready (speed is kept). */
+const cleared = (r: ReplayState): ReplayState => ({ ...r, output: null, clockMin: CLOCK_READY, playing: false, resolving: false })
 
 function uniqueId(prefix: string, taken: Set<string>): string {
   let i = 1
@@ -54,7 +117,8 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
 
   /**
    * Apply an edit to the playbook: snapshot the current one for undo, drop the redo stack, and clear the
-   * replay output so stale results never show on an edited graph. A null or unchanged result is a no-op.
+   * replay output so stale results never show on an edited graph. A move only (R24) keeps the replay: positions
+   * don't change what the engine computes. A null or unchanged result is a no-op.
    */
   const edit = (fn: (p: Playbook) => Playbook | null) => {
     const s = get()
@@ -63,7 +127,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     set({
       playbook: next,
       history: { past: [...s.history.past, s.playbook].slice(-HISTORY_MAX), future: [] },
-      replay: { ...s.replay, output: null, playhead: 0, playing: false },
+      replay: sameGraph(next, s.playbook) ? s.replay : cleared(s.replay),
     })
   }
 
@@ -72,7 +136,7 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     const s = get()
     const keep = s.selectedNodeId !== null && p.nodes.some((n) => n.id === s.selectedNodeId)
     set({ playbook: p, history, selectedNodeId: keep ? s.selectedNodeId : null,
-      replay: { ...s.replay, output: null, playhead: 0, playing: false } })
+      replay: sameGraph(p, s.playbook) ? s.replay : cleared(s.replay) })
   }
 
   return {
@@ -168,32 +232,62 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
     setScenario: (id) => {
       const s = get()
       if (id === s.scenarioId || !s.caseFile.scenarios.some((x) => x.id === id)) return
-      set({ scenarioId: id, replay: { ...s.replay, output: null, playhead: 0, playing: false } })
+      set({ scenarioId: id, replay: cleared(s.replay) })
     },
 
     setAiMode: (m) => {
       const s = get()
       if (m === s.aiMode) return
-      set({ aiMode: m, replay: { ...s.replay, output: null, ai: null, playhead: 0, playing: false } })
+      set({ aiMode: m, replay: { ...cleared(s.replay), ai: null } })
     },
 
-    runReplay: async () => {
-      const { playbook, caseFile, scenarioId, aiMode } = get()
+    runReplay: async (opts) => {
+      const start = get()
+      if (start.replay.resolving) return
+      const { playbook, caseFile, scenarioId, aiMode } = start
+      set({ replay: { ...start.replay, resolving: true, playing: false } })
       const ai = await resolveTriage(caseFile, aiMode)
       const now = get()
-      // The graph, scenario or AI mode changed while the AI resolved: this result would be stale.
-      if (now.playbook !== playbook || now.scenarioId !== scenarioId || now.aiMode !== aiMode) return
-      const output = simulate(playbook, caseFile, scenarioId, ai.triage)
-      set({ replay: { ...now.replay, output, ai, playhead: 0, playing: output.ok } })
+      // The graph, scenario or AI mode changed while the AI resolved: this result would be stale. A move only
+      // (R24) is not a change; simulate the current playbook so the result matches what is on screen.
+      if (!sameGraph(now.playbook, playbook) || now.scenarioId !== scenarioId || now.aiMode !== aiMode) {
+        set({ replay: { ...now.replay, resolving: false } })
+        return
+      }
+      const output = simulate(now.playbook, caseFile, scenarioId, ai.triage)
+      set({
+        replay: { ...now.replay, output, ai, resolving: false,
+          clockMin: output.ok ? 0 : CLOCK_READY, playing: output.ok && opts?.play !== false },
+        // DESIGN.md: the step palette is collapsed during replay, so the canvas has the room.
+        ...(output.ok ? { paletteOpen: false } : {}),
+      })
+    },
+
+    play: () => {
+      const r = get().replay
+      if (!r.output?.ok || r.clockMin >= replayEnd(r.output)) return
+      set({ replay: { ...r, playing: true, clockMin: Math.max(0, r.clockMin) } })
+    },
+    pause: () => {
+      const r = get().replay
+      if (r.playing) set({ replay: { ...r, playing: false } })
+    },
+
+    tick: (dtMs) => {
+      const r = get().replay
+      if (!r.playing || !r.output?.ok) return
+      const end = replayEnd(r.output)
+      const clockMin = advanceClock(r.clockMin, dtMs, r.speed, end)
+      set({ replay: { ...r, clockMin, playing: clockMin < end } })
     },
 
     step: () => {
       const r = get().replay
       if (!r.output?.ok) return
-      set({ replay: { ...r, playing: false, playhead: Math.min(r.playhead + 1, r.output.events.length) } })
+      set({ replay: { ...r, playing: false, clockMin: r.clockMin < 0 ? 0 : nextEventTime(r.output, r.clockMin) } })
     },
 
-    reset: () => set({ replay: { ...get().replay, output: null, playhead: 0, playing: false } }),
+    reset: () => set({ replay: { ...get().replay, clockMin: CLOCK_READY, playing: false } }),
     setSpeed: (speed) => set({ replay: { ...get().replay, speed } }),
     toggleCompare: () => set({ compareOpen: !get().compareOpen }),
     togglePalette: () => set({ paletteOpen: !get().paletteOpen }),

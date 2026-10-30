@@ -16,6 +16,7 @@ import { combineEvidence } from '@/domain/evidence'
 import type { AttackStep, CaseFile, Playbook, PlaybookNode } from '@/domain/types'
 import { Glyph, KIND_ICON, PHASE, STATUS, bandLabel, cap, nodeCodes, t, verdictMode } from '@/ui/vocab'
 import { isResolved as resolved, type NodeLook } from '@/ui/PlaybookNodeView'
+import { issueText } from '@/ui/replayView'
 import {
   controlLabels as labels, controlText, evidenceBefore, lastEventOf, mins, replayFacts, stepEventName, stepShort,
   type ReplayFacts,
@@ -352,11 +353,11 @@ function StepSettings({ n, edit }: { n: PlaybookNode; edit: NonNullable<Ctx['edi
 }
 
 /** The empty "run a replay" hint (or why the last replay could not run). */
-function ReplayHint({ output }: { output: ReplayOutput | null | undefined }) {
+function ReplayHint({ output, playbook }: { output: ReplayOutput | null | undefined; playbook: Playbook }) {
   return (
     <Section title="Result">
       {output && !output.ok
-        ? <p className="text-xs text-ink-2">The replay could not run: {output.issues.map((i) => i.message).join(' ')}</p>
+        ? <p className="text-xs text-ink-2">The replay could not run: {output.issues.map((i) => issueText(i, playbook)).join(' ')}</p>
         : <p className="text-xs text-ink-3">No replay yet. Run a replay to see this step's result, its case times and the evidence it found.</p>}
     </Section>
   )
@@ -533,7 +534,7 @@ function VerdictInspector({ c }: { c: Ctx }) {
       <>
         <ApprovalRequirements c={c} />
         {c.edit && <StepSettings n={n} edit={c.edit} />}
-        <ReplayHint output={c.output} />
+        <ReplayHint output={c.output} playbook={c.playbook} />
         <ProvenanceNote caseFile={c.caseFile} />
       </>
     )
@@ -619,7 +620,7 @@ function AnalysisInspector({ c }: { c: Ctx }) {
       <>
         <AnalysisConfig c={c} />
         {c.edit && <StepSettings n={n} edit={c.edit} />}
-        <ReplayHint output={c.output} />
+        <ReplayHint output={c.output} playbook={c.playbook} />
         <ProvenanceNote caseFile={c.caseFile} />
       </>
     )
@@ -658,7 +659,7 @@ function ResponseConfig({ c }: { c: Ctx }) {
         </p>
       </Section>
       {c.edit && <StepSettings n={n} edit={c.edit} />}
-      <ReplayHint output={c.output} />
+      <ReplayHint output={c.output} playbook={c.playbook} />
       <ProvenanceNote caseFile={c.caseFile} />
     </>
   )

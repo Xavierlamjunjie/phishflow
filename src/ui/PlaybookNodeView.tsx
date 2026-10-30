@@ -30,6 +30,8 @@ export type NodeViewData = {
   resultAt?: number | null
   /** Ports inside the clipping card, half-visible at the edge: the static ?layout preview's approved look. */
   clipPorts?: boolean
+  /** Named by a graph issue that stopped the replay (editor): a ring in the missed line, like an invalid field. */
+  flagged?: boolean
 }
 export type PlaybookFlowNode = Node<NodeViewData, 'playbook'>
 
@@ -47,7 +49,7 @@ export function lineFor(look: NodeLook) {
 export function NodeFooter({ look, until, resultAt }: { look: NodeLook; until?: number; resultAt?: number | null }) {
   if (look === 'running') {
     return (
-      <div className="flex h-[24px] shrink-0 items-center gap-1.5 border-t border-running bg-running-wash px-2 text-running">
+      <div data-testid="node-footer" className="pf-footer flex h-[24px] shrink-0 items-center gap-1.5 border-t border-running bg-running-wash px-2 text-running">
         <Timer size={13} strokeWidth={2} className="shrink-0" aria-hidden />
         <span className={`${bandLabel} font-bold`}>Running</span>
         {until !== undefined && <span className="ml-auto font-mono text-2xs">until {t(until)}</span>}
@@ -56,7 +58,7 @@ export function NodeFooter({ look, until, resultAt }: { look: NodeLook; until?: 
   }
   if (look === 'waiting') {
     return (
-      <div className="flex h-[24px] shrink-0 items-center gap-1.5 border-t border-line px-2 text-ink-3">
+      <div data-testid="node-footer" className="pf-footer flex h-[24px] shrink-0 items-center gap-1.5 border-t border-line px-2 text-ink-3">
         <Hourglass size={13} strokeWidth={2} className="shrink-0" aria-hidden />
         <span className={bandLabel}>Waiting</span>
       </div>
@@ -65,7 +67,7 @@ export function NodeFooter({ look, until, resultAt }: { look: NodeLook; until?: 
   if (look === 'pending') {
     // Controls are live; the result waits for the attack step that decides it.
     return (
-      <div className="flex h-[24px] shrink-0 items-center gap-1.5 border-t border-pending-line bg-pending-wash px-2 text-pending">
+      <div data-testid="node-footer" className="pf-footer flex h-[24px] shrink-0 items-center gap-1.5 border-t border-pending-line bg-pending-wash px-2 text-pending">
         <Hourglass size={13} strokeWidth={2} className="shrink-0" aria-hidden />
         <span className="text-2xs font-semibold whitespace-nowrap [font-stretch:var(--pf-stretch-condensed)]">Applied · outcome pending</span>
       </div>
@@ -74,7 +76,7 @@ export function NodeFooter({ look, until, resultAt }: { look: NodeLook; until?: 
   const S = STATUS[look]
   const dim = look === 'not-reached'
   return (
-    <div className="flex h-[24px] shrink-0 items-center gap-1.5 px-2"
+    <div data-testid="node-footer" className="pf-footer flex h-[24px] shrink-0 items-center gap-1.5 px-2"
       style={{ background: `var(--pf-status-${S.css}-wash)`, borderTop: `1px ${dim ? 'dashed' : 'solid'} var(--pf-status-${S.css}-line)`, color: `var(--pf-status-${S.css})` }}>
       <Glyph status={look} />
       <span className={`${bandLabel} font-bold`}>{S.label}</span>
@@ -96,7 +98,8 @@ export function PlaybookNodeView({ data, selected }: NodeProps<PlaybookFlowNode>
   const card = (
     <div className="relative flex flex-col overflow-hidden rounded-[var(--pf-radius-node)] bg-raised"
       style={{ width: NODE_W, height: NODE_H, border: `1px ${look === 'not-reached' ? 'dashed' : 'solid'} ${lineFor(look)}`,
-        boxShadow: selected ? 'var(--xy-node-boxshadow-selected)' : undefined }}>
+        boxShadow: selected ? 'var(--xy-node-boxshadow-selected)' : data.flagged ? 'var(--pf-flagged-ring)' : undefined }}
+      {...(data.flagged ? { 'data-flagged': true } : {})}>
       <div className={`flex h-[22px] shrink-0 items-center justify-between px-2 ${bandLabel}`}
         style={{ background: `var(--pf-phase-${P.css}-wash)`, color: `var(--pf-phase-${P.css})`, borderBottom: `1px solid var(--pf-phase-${P.css}-line)` }}>
         <span>{P.short}</span>

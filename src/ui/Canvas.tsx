@@ -1,6 +1,8 @@
 // The playbook canvas (React Flow v12). The zustand store owns the playbook; this component keeps React
 // Flow's per-node internals (measured size, drag state) locally and commits edits to the store: a move on
-// drag end, connects, deletes and drops from the palette.
+// drag end, connects, deletes and drops from the palette. During a replay the nodes and edges take their
+// clock-gated looks (shared replayView rules), the active edge carries the token, and the view follows the token
+// at zoom 1 by panning (R21: never by shrinking).
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   Background, BackgroundVariant, ControlButton, Controls, MiniMap, ReactFlow, applyNodeChanges, useConnection,
@@ -16,6 +18,7 @@ import { edgeTypes, type PlaybookFlowEdge } from '@/ui/FlowEdge'
 import { nodeTypes, lineFor, type NodeLook, type PlaybookFlowNode } from '@/ui/PlaybookNodeView'
 import { DND_KIND } from '@/ui/Palette'
 import { buildEditorGraph, graphBounds, isVerdict } from '@/ui/flowGraph'
+import { useReducedMotion, useReplayView, useShownAi } from '@/ui/useReplay'
 import { GRID, NODE_H, NODE_W, isNodeKind } from '@/ui/vocab'
 
 /** R21: zoom never goes below 1, so 11px stays 11px; navigate by panning. */
@@ -82,19 +85,47 @@ export function homeViewport(p: Playbook, edges: PlaybookFlowEdge[], width: numb
 
 const snap = (v: number) => Math.round(v / GRID) * GRID
 
+/** Token travel per edge at 1x (DESIGN.md, --pf-dur-token). */
+export const TOKEN_MS = 700
+/** How close to the pane's edge the followed node may come before the view pans. */
+const FOLLOW_MARGIN = 24
+
+/**
+ * The smallest pan that brings a node box fully into a pane (with a margin), or null when it is already in view.
+ * When the box is larger than the pane on an axis, its top-left corner wins.
+ */
+export function panToShow(vp: Viewport, box: { x: number; y: number; w: number; h: number }, width: number, height: number): Viewport | null {
+  const axis = (pos: number, size: number, offset: number, extent: number) => {
+    const a = pos * vp.zoom + offset, b = (pos + size) * vp.zoom + offset
+    if (a >= FOLLOW_MARGIN && b <= extent - FOLLOW_MARGIN) return offset
+    if (b - a > extent - 2 * FOLLOW_MARGIN || a < FOLLOW_MARGIN) return offset + (FOLLOW_MARGIN - a)
+    return offset - (b - (extent - FOLLOW_MARGIN))
+  }
+  const x = axis(box.x, box.w, vp.x, width)
+  const y = axis(box.y, box.h, vp.y, height)
+  return x === vp.x && y === vp.y ? null : { x: Math.round(x), y: Math.round(y), zoom: vp.zoom }
+}
+
 /* ---------- editor canvas ---------- */
 
 export function Canvas() {
   const playbook = useAppStore((s) => s.playbook)
   const selectedNodeId = useAppStore((s) => s.selectedNodeId)
-  const ai = useAppStore((s) => s.replay.ai?.triage ?? (s.aiMode === 'offline' ? s.caseFile.cachedAi : null))
+  const ai = useShownAi()
+  const { output, facts, run } = useReplayView()
+  const speed = useAppStore((s) => s.replay.speed)
+  const reduced = useReducedMotion()
   const { select, moveNodes, connect, removeNodes, removeEdges, addNode } = useAppStore.getState()
-  const { screenToFlowPosition, setViewport } = useReactFlow<PlaybookFlowNode, PlaybookFlowEdge>()
+  const { screenToFlowPosition, setViewport, getViewport } = useReactFlow<PlaybookFlowNode, PlaybookFlowEdge>()
   const width = useStore((s) => s.width)
   const height = useStore((s) => s.height)
   const connecting = useConnection((c) => c.inProgress)
 
-  const graph = useMemo(() => buildEditorGraph({ playbook, ai }), [playbook, ai])
+  // A replay that could not run highlights the steps its issues name.
+  const flagged = useMemo(() => new Set(output && !output.ok ? output.issues.flatMap((i) => i.nodeIds) : []), [output])
+  // Reduced motion: no gliding token, it steps node to node with the clock.
+  const tokenMs = reduced ? 0 : Math.round(TOKEN_MS / speed)
+  const graph = useMemo(() => buildEditorGraph({ playbook, ai, facts, flagged, tokenMs }), [playbook, ai, facts, flagged, tokenMs])
 
   // Local React Flow nodes: store-derived data plus React Flow's own internals (measured, dragging).
   const [nodes, setNodes] = useState<PlaybookFlowNode[]>(graph.nodes)
@@ -168,13 +199,24 @@ export function Canvas() {
 
   // Home view once the pane has a size; Fit view returns to it (R21: centre, never shrink below zoom 1).
   const home = useMemo(() => (width && height ? homeViewport(playbook, graph.edges, width, height) : null), [playbook, graph.edges, width, height])
-  const placed = useRef(false)
+  // Placed once per playbook: on start, and when another playbook replaces it (Compare's "Open on canvas").
+  const placed = useRef<string | null>(null)
   useEffect(() => {
-    if (home && !placed.current) {
-      placed.current = true
+    if (home && placed.current !== playbook.id) {
+      placed.current = playbook.id
       void setViewport(home.viewport)
     }
-  }, [home, setViewport])
+  }, [home, playbook.id, setViewport])
+
+  // Follow the token: when a new node starts running, pan (never zoom) just enough to keep it in view.
+  const active = facts && run !== 'ready' ? playbook.nodes.find((n) => facts.nodeLook(n.id) === 'running')?.id ?? null : null
+  useEffect(() => {
+    if (!active || !width || !height) return
+    const n = useAppStore.getState().playbook.nodes.find((x) => x.id === active)
+    if (!n) return
+    const to = panToShow(getViewport(), { x: n.position.x, y: n.position.y, w: NODE_W, h: NODE_H }, width, height)
+    if (to) void setViewport(to, { duration: reduced ? 0 : Math.round(300 / speed) })
+  }, [active, width, height, getViewport, setViewport, reduced, speed])
   const fitView = useCallback(() => { if (home) void setViewport(home.viewport, { duration: 200 }) }, [home, setViewport])
 
   return (
@@ -192,7 +234,7 @@ export function Canvas() {
         connectionLineStyle={{ stroke: 'var(--pf-accent)', strokeWidth: 2 }}
         attributionPosition="top-right"
       >
-        <CanvasChrome showMinimap={home?.showMinimap ?? false} lookOf={() => 'waiting'} onFitView={fitView} />
+        <CanvasChrome showMinimap={home?.showMinimap ?? false} lookOf={(n) => (facts?.result.nodeResults[n.id] ? facts.nodeLook(n.id) : 'waiting')} onFitView={fitView} />
       </ReactFlow>
     </div>
   )
