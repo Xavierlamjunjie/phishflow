@@ -73,6 +73,19 @@ export function nodeCodes(nodes: PlaybookNode[]): Record<string, string> {
 
 /* ---------- node summary line (<= 34 chars: what the node checks or, once revealed, decided) ---------- */
 
+/** DESIGN.md: the node summary line is written to fit, at most 34 characters (216px node, 12px text). */
+export const SUMMARY_MAX = 34
+
+/**
+ * The first variant whose present parts fit the summary line, joined by " · " with the first letter capitalised.
+ * Absent parts (null) are dropped, so a missing finding never leaves a gap. Variants go from fullest to tightest;
+ * the tightest is used if none fits.
+ */
+export function fitSummary(variants: Array<Array<string | null>>): string {
+  const lines = variants.map((v) => cap(v.filter((x): x is string => !!x).join(' · ')))
+  return lines.find((l) => l.length <= SUMMARY_MAX) ?? lines[lines.length - 1]
+}
+
 export const verdictMode = (n: PlaybookNode) =>
   `${n.config.verdictInput === 'free-text' ? 'Free text' : 'Forced choice'} · ${n.config.twoPersonApproval === true ? '2 approvers' : '1 approver'}`
 
@@ -97,15 +110,35 @@ export function nodeSummary(n: PlaybookNode, ctx: SummaryContext): string {
     case 'reportIntake': return n.config.channel === 'report-button' ? 'User report via report button' : 'Forwarded to IT'
     case 'headerAnalysis': {
       if (!done) return 'Checks SPF · DKIM · DMARC · spoof'
-      const auth = r.evidence.map((e) => /^(SPF|DKIM|DMARC) fail$/.exec(e.text)?.[1]).filter(Boolean)
-      const spoof = r.evidence.some((e) => e.text.startsWith('Display name')) ? ' · name spoof' : ''
-      return auth.length ? `${auth.join(' + ')} fail${spoof}` : 'No header findings'
+      // Built only from the findings present (I3): auth failures, then a display-name spoof, then Reply-To.
+      const auth = r.evidence.map((e) => /^(SPF|DKIM|DMARC) fail$/.exec(e.text)?.[1]).filter((x): x is string => !!x)
+      const spoof = r.evidence.some((e) => e.text.startsWith('Display name'))
+      const reply = r.evidence.some((e) => e.text.startsWith('Reply-To'))
+      if (!auth.length && !spoof && !reply) return 'No header findings'
+      const variant = (authSep: string, spoofWord: string, replyWord: string) => [
+        auth.length ? `${auth.join(authSep)} fail` : null, spoof ? spoofWord : null, reply ? replyWord : null]
+      return fitSummary([
+        variant(' + ', 'name spoof', auth.length || spoof ? 'reply-to' : 'reply-to mismatch'),
+        variant('/', 'spoof', 'reply-to'),
+        [auth.length ? `${auth.length} auth fails` : null, spoof ? 'spoof' : null, reply ? 'reply-to' : null],
+      ])
     }
     case 'urlAnalysis': {
       if (!done) return 'Expand · lookalike · sandbox'
+      // Built only from the findings present (I3); the lookalike's TLD comes from the finding itself.
+      const has = (prefix: string) => r.evidence.some((e) => e.text.startsWith(prefix))
       const look = r.evidence.find((e) => e.text.startsWith('Lookalike domain'))
-      const tld = look ? look.text.slice(look.text.lastIndexOf('.')) : ''
-      return r.evidence.length ? `bit.ly → lookalike ${tld} domain` : 'No URL findings'
+      const domain = look ? look.text.replace(/^Lookalike domain:?\s*/, '') : ''
+      const tld = /\.[a-z0-9-]+$/i.exec(domain)?.[0]
+      const short = has('Link uses a URL shortener')
+      const harvest = has('Sandbox detonation found a credential harvest')
+      if (!short && !look && !harvest) return r.evidence.length ? `${r.evidence.length} URL findings` : 'No URL findings'
+      const lookalike = look ? (tld ? `lookalike ${tld}` : 'lookalike domain') : null
+      return fitSummary([
+        [short ? 'shortener' : null, lookalike, harvest ? 'harvest page' : null],
+        [short ? 'redirect' : null, lookalike, harvest ? 'harvest' : null],
+        [short ? 'shortener' : null, look ? 'lookalike' : null, harvest ? 'harvest' : null],
+      ])
     }
     case 'aiTriage': {
       const ai = ctx.ai
