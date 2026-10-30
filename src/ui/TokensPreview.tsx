@@ -1,4 +1,4 @@
-// TEMPORARY design-token preview (Task 9). Open with `?tokens`. Removed in Task 9 Step 5.
+// TEMPORARY design-token preview (Task 9). Open with `?tokens`. Kept as a reference for Tasks 10-12 (ruling R20); removed in Task 14.
 import { useMemo, type ComponentType } from 'react'
 import {
   Background, BackgroundVariant, BaseEdge, Controls, Handle, MiniMap, Position, ReactFlow,
@@ -6,8 +6,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  ChevronDown, CircleDashed, CircleMinus, ClockAlert, Crosshair, FileSearch, Gauge, Inbox, Link2,
-  LockKeyhole, Megaphone, NotebookPen, Play, RotateCcw, ShieldCheck, ShieldX, StepForward, UserCheck,
+  ChevronDown, CircleDashed, CircleMinus, ClockAlert, Crosshair, FileSearch, Gauge, Hourglass, Inbox, Link2,
+  LockKeyhole, Megaphone, NotebookPen, Play, RotateCcw, ShieldCheck, ShieldX, StepForward, Timer, UserCheck,
   type LucideProps,
 } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
@@ -440,6 +440,20 @@ export function TokensPreview() {
               </div>
             )
           })}
+
+          <RailHeading>Execution states · not results</RailHeading>
+          <div className="flex flex-col gap-1">
+            <div className="flex h-[24px] items-center gap-1.5 rounded-[var(--pf-radius-cell)] border border-running bg-running-wash px-1.5 text-running">
+              <Timer size={13} strokeWidth={2} aria-hidden />
+              <span className="text-2xs font-bold uppercase tracking-[var(--pf-tracking-label)] [font-stretch:var(--pf-stretch-condensed)]">Running</span>
+              <span className="ml-auto font-mono text-2xs">until T+107</span>
+            </div>
+            <div className="flex h-[24px] items-center gap-1.5 rounded-[var(--pf-radius-cell)] border border-pending-line bg-pending-wash px-1.5 text-pending">
+              <Hourglass size={13} strokeWidth={2} aria-hidden />
+              <span className="text-2xs font-semibold [font-stretch:var(--pf-stretch-condensed)]">Controls applied · outcome pending</span>
+              <span className="ml-auto font-mono text-2xs">{ratio(contrast('--pf-pending', '--pf-pending-wash'))}:1</span>
+            </div>
+          </div>
 
           <RailHeading>Type · Archivo + Red Hat Mono</RailHeading>
           {TYPE_STEPS.map(([k, sample]) => (

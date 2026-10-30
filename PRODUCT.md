@@ -31,7 +31,7 @@ Real SOAR tools run playbooks. PhishFlow **replays history against one**. It tak
 
 ## Operating Context
 
-- Main screen (Layout A): a top bar (name, playbook name, case and scenario selectors, Replay / Step / Reset, case clock, AI status pill, Save / Load / Export SOP), a left palette of node types grouped by NIST phase, the React Flow canvas in the centre, a right inspector, and a collapsible bottom timeline that interleaves attack and playbook events on one time axis.
+- Main screen (Layout A): a single-row top bar (identity, case, playbook name and scenario on the left; Replay / Step / Reset, speed, case clock and replay state in the centre; the AI provenance pill, Compare and a File menu with Save / Load / Export SOP on the right), the attack-chain strip under it, a left palette of node types grouped by NIST phase that collapses to an icon rail, the React Flow canvas in the centre, a right inspector, and a collapsible bottom timeline that interleaves attack and playbook events on one time axis.
 - Domain vocabulary: NIST SP 800-61 phases (Detection & Analysis; Containment, Eradication & Recovery; Post-Incident Activity), ATT&CK technique IDs (T1566.002, T1204.001, T1056.003, T1078, T1114.002), verdicts (malicious / suspicious / benign), case-clock times (T+40), and controls (reset credentials, revoke sessions, enforce MFA, block domain, purge email).
 - The owner pauses mid-replay to explain, and Step mode exists for that. Any frozen frame has to read as a finished screenshot.
 

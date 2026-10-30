@@ -67,6 +67,10 @@
     --color-not-reached-line: var(--pf-status-not-reached-line);
     --color-running: var(--pf-running);
     --color-running-wash: var(--pf-running-wash);
+    --color-pending: var(--pf-pending);
+    --color-pending-line: var(--pf-pending-line);
+    --color-pending-wash: var(--pf-pending-wash);
+    --color-edge-taken: var(--pf-edge-taken);
     --color-edge-idle: var(--pf-edge-idle);
     --color-edge-traversed: var(--pf-edge-traversed);
     --color-edge-not-reached: var(--pf-edge-not-reached);
@@ -235,4 +239,14 @@
     font-family: var(--pf-font-mono);
     font-variant-numeric: tabular-nums slashed-zero;
   }
+}
+
+/* React Flow attribution: keep it, but at the 11px floor and in tertiary ink. */
+.react-flow__attribution {
+    font-size: var(--pf-text-2xs);
+    line-height: var(--pf-leading-2xs);
+    color: var(--pf-text-tertiary);
+}
+.react-flow__attribution a {
+    color: inherit;
 }

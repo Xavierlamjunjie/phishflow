@@ -13,7 +13,7 @@ describe('playbookToSop', () => {
     expect(md).toContain('T1566.002')
     expect(md).toContain('Verdict must be chosen from: Malicious / Suspicious / Benign')
     expect(md.indexOf('## Step 2: Header analysis')).toBeGreaterThan(-1)
-    expect(md.indexOf('## Step 2: Header analysis')).toBeLessThan(md.indexOf('## Step 5: Verdict'))
+    expect(md.indexOf('## Step 2: Header analysis')).toBeLessThan(md.indexOf('## Step 5: Human verdict'))
     expect(md).toMatch(/If Malicious or Suspicious → step 7/)
     expect(md).toMatch(/If Benign → step 9/)
     expect(md).not.toContain('Unconnected steps')
@@ -25,7 +25,7 @@ describe('playbookToSop', () => {
   })
   it('shows effective duration for two-person verdict (M5)', () => {
     const md = playbookToSop(base())
-    const verdict = md.split('## ').find((b) => b.startsWith('Step 5: Verdict'))!
+    const verdict = md.split('## ').find((b) => b.startsWith('Step 5: Human verdict'))!
     expect(verdict).toContain('**Duration:** 25 min')
   })
   it('describes the AI threshold as it behaves (I6)', () => {

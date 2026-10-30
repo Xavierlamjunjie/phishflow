@@ -2,7 +2,7 @@ import { LayoutPreview } from '@/ui/LayoutPreview'
 import { TokensPreview } from '@/ui/TokensPreview'
 
 // TEMPORARY: `?tokens` shows the design-token preview and `?layout` the static dashboard layout (Task 9).
-// Both are removed in Task 9 Step 5.
+// Kept as the visual reference for Tasks 10-12 (controller ruling R20); Task 14 removes both.
 const params = new URLSearchParams(window.location.search)
 
 export function App() {

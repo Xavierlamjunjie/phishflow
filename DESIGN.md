@@ -42,6 +42,10 @@ colors:
   status-not-reached: "oklch(0.68 0.012 80)"
   status-not-reached-line: "oklch(0.52 0.01 70)"
   edge-idle: "oklch(0.55 0.01 70)"
+  edge-taken: "oklch(0.92 0.045 92)"
+  pending: "oklch(0.76 0.012 250)"
+  pending-line: "oklch(0.56 0.012 250)"
+  pending-wash: "oklch(0.28 0.008 250)"
 typography:
   outcome:
     fontFamily: "Archivo Variable, Segoe UI, system-ui, sans-serif"
@@ -137,6 +141,7 @@ components:
     textColor: "{colors.text-primary}"
     rounded: "{rounded.node}"
     width: "216px"
+    height: "124px"
   node-band-da:
     backgroundColor: "{colors.phase-da-wash}"
     textColor: "{colors.phase-da}"
@@ -147,11 +152,16 @@ components:
     textColor: "{colors.status-caught}"
     typography: "{typography.band-label}"
     height: "24px"
+  node-footer-pending:
+    backgroundColor: "{colors.pending-wash}"
+    textColor: "{colors.pending}"
+    typography: "{typography.band-label}"
+    height: "24px"
 ---
 
 # Design System: PhishFlow
 
-> Locked once the owner approves it at the Task 9 review. Changes after that need the owner's explicit approval. Tokens live in `src/styles/tokens.css` (the `--pf-*` custom properties) and are mapped to shadcn, Tailwind `@theme` and React Flow in `src/index.css`. The frontmatter above is normative. If code and this file disagree, the code is wrong.
+> Owner-approved at the Task 9 review (2026-10-30) and now locked. Changes need the owner's explicit approval. Tokens live in `src/styles/tokens.css` (the `--pf-*` custom properties) and are mapped to shadcn, Tailwind `@theme` and React Flow in `src/index.css`. The frontmatter above is normative. If code and this file disagree, the code is wrong.
 
 ## Overview
 
@@ -194,6 +204,11 @@ Restrained ground, committed semantics: neutrals tinted warm, with every saturat
 
 Outcome banners alias these: BREACH uses `missed`, STOPPED uses `caught`.
 
+### Execution states (not results)
+- **Running** (`running`, `-wash`, aliases of bone signal): the node the token is in. `Timer` icon, RUNNING, `until T+107`.
+- **Pending** (`pending`, `-line`, `-wash`, aliases of the neutral triplet): "Controls applied · outcome pending" in the inspector and "Applied · outcome pending" in the node footer, with an `Hourglass` icon. Once resolved, the control-time timeline row reads APPLIED (`Check`, same neutral treatment). The node has finished and its controls are live, but the attack step that decides its result hasn't happened yet. It borrows the neutral treatment because it makes no claim either way.
+- **Waiting / scheduled:** `Hourglass`, tertiary ink, `border-strong` or `border-subtle` rule, no wash.
+
 ### Neutral
 - **Sunken Carbon** (`surface-sunken`): inset wells for email bodies, JSON and evidence quotes.
 - **Canvas Carbon** (`surface-canvas`): the React Flow ground under a 16px dot grid (`grid-dot`), which is also the snap grid.
@@ -209,7 +224,9 @@ Outcome banners alias these: BREACH uses `missed`, STOPPED uses `caught`.
 
 **The Triplet Rule.** Every phase and every status is drawn from exactly three values: ink (text, icon), line (rules, outlines, edges), wash (fills). Don't mix in opacity variants or ad-hoc tints.
 
-**The Bone-Is-Attention Rule.** The accent marks the one thing to look at: the primary action, the selection, focus or the moving token. Two bone elements fighting in one region means one of them is wrong.
+**The Execution-Is-Not-Result Rule.** A result colour appears only once the case clock reaches the moment that decides it. Before that, a node is waiting, running or pending, never caught early. See *Execution states and the reveal rule*.
+
+**The Bone-Is-Attention Rule.** The accent marks the one thing to look at: the primary action, the selection, focus or the moving token. Two bone elements fighting in one region means one of them is wrong. **Settled exception (owner-approved):** the Decision's taken branch stays bone after the token passes, as the record of the route; the travelling token still marks the live edge.
 
 ### Contrast (WCAG 2.2 AA, computed from the OKLCH tokens, sRGB-gamut-mapped)
 Text needs 4.5:1. Meaningful lines and outlines need 3:1. Every pair passes.
@@ -233,6 +250,10 @@ Text needs 4.5:1. Meaningful lines and outlines need 3:1. Every pair passes.
 | status lines caught / missed / too-late / neutral / not-reached | canvas | 7.06 / 5.22 / 7.57 / 4.12 / 3.47 | 3 |
 | border-strong | canvas / shell | 3.47 / 3.25 | 3 |
 | edge-idle | canvas | 3.94 | 3 |
+| edge-traversed (text-tertiary) / edge-active, edge-taken (accent) / edge-not-reached | canvas | 6.64 / 15.12 / 3.47 | 3 |
+| pending (status-neutral) | pending-wash / raised / canvas | 6.80 / 7.78 / 8.92 | 4.5 |
+| running (accent) | running-wash (accent-wash) | 10.39 | 4.5 |
+| edge-label chip text: text-secondary / text-tertiary / accent | canvas | 10.23 / 6.64 / 15.12 | 4.5 |
 | focus-ring (accent) | canvas / raised | 15.12 / 13.19 | 3 |
 
 ## Typography
@@ -253,13 +274,33 @@ Text needs 4.5:1. Meaningful lines and outlines need 3:1. Every pair passes.
 - **Data** (mono 420, 11–14px, `tnum` + `zero`): times, IDs, codes, numbers.
 
 ### Named Rules
-**The 11px Floor Rule.** Nothing renders below 11px at 100% zoom. Screen-share compression erases anything smaller. The canvas never fits-to-view below 0.85 zoom in a demo state.
+**The 11px Floor Rule.** Nothing renders below 11px, measured on screen (computed size × canvas zoom). Screen-share compression erases anything smaller. Demo states therefore run the canvas at zoom 1.0; node titles render at 14px. Fit-to-view has a 0.85 floor for a user's oversized graph, which is outside the demo.
 
 **The Data-Wears-Mono Rule.** If it's a time, an ID, a code, a score or a URL, it's mono. If it's a word a person would say, it's Archivo.
 
 ## Layout
 
-A fixed four-region shell at 1440×900: top bar `48px`, left palette `232px`, right inspector `320px`, bottom timeline `176px` (collapsing to `32px`). The canvas takes the rest and is the dominant surface. The attack-chain strip (`52px`) sits at the top of the canvas column. Regions are separated by 1px `border-subtle` rules, never by gaps or cards. The spacing scale is a 4px base (2, 4, 6, 8, 12, 16, 20, 24, 32, 40). Groups are tight (4–8px) and separate sections get 16–24px. The canvas snaps to a 16px grid, which is also the dot pattern. Nodes are `216px` wide. v1 has no mobile layout; widths from 1280 to 1600 keep the rails fixed and give the canvas the extra space.
+A fixed shell at 1440×900, separated by 1px `border-subtle` rules, never by gaps or cards:
+
+| Region | Size | Token |
+|---|---|---|
+| Top bar | 48px high, one row | `--pf-topbar-h` |
+| Attack-chain strip | 56px high, full width under the top bar | `--pf-strip-h` |
+| Step palette | 232px expanded, 40px icon rail collapsed | `--pf-palette-w`, `--pf-palette-w-collapsed` |
+| Inspector | 320px | `--pf-inspector-w` |
+| Timeline | 216px expanded (about 8 rows of 23px), 32px collapsed | `--pf-timeline-h`, `--pf-timeline-row-h` |
+| Canvas | the rest: 1080×584 at 1440 with the palette collapsed, 888×584 with it open | |
+
+The spacing scale is a 4px base (2, 4, 6, 8, 12, 16, 20, 24, 32, 40). Groups are tight (4–8px) and separate sections get 16–24px. v1 has no mobile layout. Widths from 1280 to 1600 keep the rails fixed and give the canvas the extra space; when width runs out, the canvas shrinks, never the node text.
+
+### Canvas layout and viewport
+- **Shipped playbook layout:** a wrapped left-to-right flow of three columns by three rows. Nodes are fixed cells, `216×124px` (`--pf-node-w`, `--pf-node-h`), so rows line up and footers align. Column gap `104px` (`--pf-node-gap-x`), row gutter `56px` (`--pf-node-gap-y`), and `64px` under the Decision row (`--pf-node-gap-y-branch`) for the branch routes and their chips. The grid is 856px wide. It fits at zoom 1 in the 1280 canvas (920px) and in the 1440 canvas with the palette open (888px).
+  - Row 1: Report intake → Header analysis → URL analysis.
+  - Row 2: AI triage → Human verdict → Decision. Decision sits at the end of the row, with the most open space around it.
+  - Row 3: Containment → User notification → Lessons learned.
+- **Viewport rule:** demo states run at **zoom 1.0** (`--pf-zoom-demo`), so 11px stays 11px. The initial viewport centres on the entry node, then follows the replay token. When the whole graph fits it is centred, and left-aligned with a 24px margin when the minimap sits beside it. Fit-to-view never goes below 0.85 (`--pf-zoom-min`), and that floor applies only to a user's own oversized graph, never to a demo state. Panning stays available: drag the pane, or scroll (the wheel pans, Shift+wheel pans sideways, `panOnScroll`); Ctrl+wheel, pinch and the zoom controls zoom, clamped at 0.85. When the canvas is narrower than the graph (1280 with the palette open), drag, scroll or Fit view reaches every node.
+- **Minimap** appears bottom-right only when the canvas is wide enough that it covers no node and no route (canvas ≥ graph + 12px detour + 24px margins + 136px). At 1440 with the palette collapsed it shows; at 1280, or with the palette open, it hides.
+- The canvas snaps to a 16px grid, which is also the dot pattern.
 
 ## Elevation & Depth
 
@@ -274,35 +315,110 @@ Flat by default. Depth comes from tone: sunken → canvas → shell → raised �
 
 ## Shapes
 
-Square-cut, like matrix cells. Technique cells, chips and handles use `cell` (2px). Buttons, inputs, selects and nodes use `control`/`node` (4px). Popovers and dialogs use `panel` (6px). React Flow handles are 8px squares (canvas fill, `border-strong` 1.5px), not dots. Edges are smoothstep with an 8px corner, so they bend at right angles like a routed diagram. Pills and full rounding are reserved for the 6px status dot in the AI provider pill.
+Square-cut, like matrix cells. Technique cells, chips and handles use `cell` (2px). Buttons, inputs, selects and nodes use `control`/`node` (4px). Popovers and dialogs use `panel` (6px). React Flow handles are 8px squares (canvas fill, `border-strong` 1.5px), not dots. Edges are orthogonal with 8px rounded corners, so they bend at right angles like a routed diagram. Pills and full rounding are reserved for the 6px status dot in the AI provenance pill.
 
 ## Components
 
+### Top bar (one row, reserved widths)
+A three-column grid, `minmax(0,1fr) auto minmax(0,1fr)`, so the centre group stays centred and the sides give way first.
+- **Left:** identity (`PhishFlow`, condensed bold) · `Case · Podesta 2016` over the playbook name (13px semibold; truncates with an ellipsis and a tooltip carrying the full name) · scenario selector (`--pf-scenario-w` 136px).
+- **Centre:** Replay / Pause / Resume (primary, fixed `--pf-replay-btn-w` 84px so the label swap never shifts the row) · Step (secondary) · Reset (ghost) · speed (56px) · case clock (mono 16px bone, fixed `--pf-clock-w` 72px, fits `T+999`) · state chip (fixed `--pf-state-chip-w` 88px: **Ready / Running / Paused / Complete**; Running uses the running colour, the others bone ink on `border-strong`).
+- **Right, quieter:** AI provenance pill (status dot + `AI · Cached · claude-opus-5-5`, max `--pf-ai-pill-max-w` 208px, truncates with a tooltip that names the source and says the AI is advisory) · Compare (ghost) · **File** menu (ghost, with a chevron) holding Save, Load and Export SOP.
+- Nothing overlaps at 1280, 1440 or 1600 wide; this is checked with Playwright bounding boxes. If one row can't hold it at a narrower width, fall back to two compact rows and shrink the canvas instead of the node text.
+
 ### Buttons (shadcn `Button`, themed through variables)
 - **Shape:** 4px corners, 28px high (`size="sm"`) in the top bar.
-- **Primary:** bone signal fill, carbon text. Use it once per region: Replay.
-- **Secondary:** cell carbon fill, bone text (Step). **Ghost:** transparent, with `surface-hover` on hover (Reset). **Outline:** `border-strong` (Export SOP, Save, Load).
+- **Primary:** bone signal fill, carbon text. Use it once per region: Replay/Pause.
+- **Secondary:** cell carbon fill, bone text (Step). **Ghost:** transparent, with `surface-hover` on hover (Reset, Compare, File). **Outline:** `border-strong`.
 - **Focus:** a 2px bone ring with 2px offset, on every interactive element.
 
+### Step palette
+232px expanded: a `Steps` header with a collapse toggle (`PanelLeftClose`), then the node kinds grouped under phase-band headers, each a 32px row (icon, title, mono default duration). Collapsed to a 40px icon rail: an expand toggle (`PanelLeftOpen`), then each phase's code (`DA`, `CER`, `PI`, mono in phase ink above a phase-line rule) over icon buttons with tooltips. **Collapsed is the default during replay.**
+
 ### Playbook node (signature component)
+A fixed `216×124px` cell, top to bottom:
 - **Band (22px):** phase wash fill, phase-ink band label (short phase name), mono node code on the right (`DA-03`), phase-line bottom rule.
-- **Body:** kind icon (lucide, 15px, 1.75 stroke) + node title, mono duration (`15m`) on the right; one meta line of config summary; technique IDs as `technique-cell`s.
-- **Footer (24px):** status wash, status icon (13px) + band-label word + mono case time on the right, status-line top rule. The outline also takes the status line colour.
+- **Title row:** kind icon (lucide, 15px, 1.75 stroke) + node title (**14px semibold, the strongest element**), mono effective duration on the right (`25m`).
+- **Marker row (two kinds only):**
+  - Human verdict: a **Human gate** marker (`UserRoundCheck` + band-label word, `border-strong` outline, never a result colour), then the verdict once revealed (`→ Malicious`).
+  - AI triage: an **Advisory** marker (`Info` + band-label word), then the mono score once revealed (`phishing 0.98`).
+- **Summary line (12px, `text-secondary`):** one line, written to fit (≤ 34 characters), that says what the node checks or, once revealed, what it found or decided ("SPF + DMARC fail · name spoof", "Routed: malicious → Containment"). Never cut off the meaning with an ellipsis; the full text goes in the inspector. The AI node's summary names the actual provider ("Cached · claude-opus-5-5", "Heuristic", "Claude Code · <model>"). The human verdict's summary is its mode: "Forced choice · 2 approvers" or "Free text · 1 approver".
+- **Technique cells:** mono IDs, secondary to everything above.
+- **Footer (24px):** status wash, status icon (13px) + band-label word + mono case time on the right, status-line top rule. The case time is when the result became known, which for a control node is the deciding attack step, not the control time. The outline also takes the status line colour.
+- **Human verdict title:** the node is titled **"Human verdict"** in every shipped playbook. Its mode lives on the summary line, and the Human gate marker always shows.
 - **Not reached:** dashed outline and footer rule, no washes, tertiary ink. "Dim" comes from form, not opacity, so its text still passes contrast.
 - **Selected:** a 2px canvas gap, then a 2px bone ring.
 - **Resolve motion:** when a node gets its status, the line colour arrives first and the wash fades in over `600ms` (`ease-out`). Reduced motion swaps instantly.
 
+### Execution states and the reveal rule
+Execution state is not a result. The footer, inspector and timeline show one of:
+
+| State | When | Footer |
+|---|---|---|
+| Waiting | the clock hasn't reached the node | `Hourglass` + WAITING, tertiary ink, `border-subtle` rule |
+| Running | the clock is inside the node's duration | `Timer` + RUNNING + `until T+107`, running wash, running line |
+| Controls applied · outcome pending | the node finished and its controls are live, but the attack step that decides its result is still ahead | `Hourglass` + "Applied · outcome pending" (the short form fits the 216px footer; the inspector chip spells out "Controls applied · outcome pending"), `pending` triplet (neutral treatment) |
+| Result | the clock has reached the deciding moment | the status triplet, icon, word and case time |
+
+- **Reveal rule:** nothing ahead of the case clock shows a result. Steps ahead of the clock look waiting (canvas) or scheduled (strip).
+- **Deciding moment:** a node without controls is decided when it finishes. A node whose controls blocked an attack step is decided when that step is attempted (Containment: done T+102, decided at the login attempt T+120). A node that was too late is decided when it finishes, because the step it needed to beat is already in the past. Any other node with controls waits until the attack side settles.
+- **Never backdate a success** to the time the controls were applied. The engine's final statuses are unchanged; the UI gates them by the clock.
+
 ### Replay edges
-State is carried by line form, not hue alone: **idle** solid `edge-idle` 1.5px, **traversed** solid `text-tertiary` 1.5px, **active** solid bone 2px with the token (an 8px bone square with a canvas outline) travelling it over `700ms` per edge at 1×, **not reached** dashed `4 4` in `status-not-reached-line`. Decision branch labels use the edge-label variables on a canvas-coloured chip.
+Orthogonal routes with 8px corners. Every edge ends in an 8px arrowhead (`--pf-edge-arrow`) filled with the edge's own line colour. State is carried by line form, not hue alone:
+
+| Edge | Line | Contrast on canvas |
+|---|---|---|
+| Idle (not yet travelled) | solid `edge-idle` 1.5px | 3.94:1 |
+| Traversed | solid `edge-traversed` (= `text-tertiary`) 1.5px | 6.64:1 |
+| Active (the token's edge) | solid bone 2px, with the token: an 8px bone square with a canvas outline, `700ms` per edge at 1× | 15.12:1 |
+| Taken branch (Decision) | solid bone 2px (`edge-taken`); it stays bone after the token passes, because it records the route (settled, owner-approved exception to Bone-Is-Attention) | 15.12:1 |
+| Not taken / not reached | dashed `4 4`, `edge-not-reached` 1.5px | 3.47:1 |
+
+- **Routing:** edges along a row run straight between side handles level with the title row (38px from the top). Row-to-row wraps leave the bottom centre, run along the row gutter, and enter the next row's first node from the top.
+- **Decision routing has clearance.** Each branch has its own visible 8px source port in the branch's line colour: **Malicious** at the bottom left, **Benign** at the bottom right (straight down into Lessons learned), **Suspicious** on the right side. The taken branch is bone. Branches not taken are quiet dashed lines routed *outside* the main row gutter: Suspicious steps 12px (`--pf-edge-detour`) outside the grid, runs under the bottom row and enters Containment from below, so it never crosses another edge.
+- **Edge label chips** (18px, `--pf-edge-label-h`, canvas fill, 11px): branch chips **Malicious / Suspicious / Benign** carry the edge's line colour as their border (dashed when not taken; bone text when taken). The AI triage → Human verdict edge carries an **Advisory input** chip (`Info` icon, `text-secondary`), so it reads as input to the human gate. Chips sit in gutters or column gaps and **never overlap a node**; this is checked with Playwright bounding boxes.
 
 ### Attack-chain strip (signature move)
-A row of cells, one per case attack step, in order. Each cell shows the status icon + mono technique ID + mono case time on line one, and the step label on line two. Its fill is the step's outcome wash, with a 2px inset bottom rule in the outcome line colour. A step that happened is `missed` (or `neutral` for delivery), one that was prevented is `caught`, and one that never ran is `not-reached`. The strip ends in the outcome cell (STOPPED / BREACH, in the outcome type) with the deciding step.
+A full-width row of cells under the top bar: a label cell (`--pf-strip-label-w` 112px: ATTACK CHAIN · scenario), one cell per case attack step in order, then the next-attack box or the outcome banner.
+- **Step cell:** line one is the status icon + mono technique ID + mono case time; line two is the step label, which **describes what happened**. Its fill is the step's outcome wash, with a 2px inset bottom rule in the outcome line colour.
+  - Happened: `missed` (or `neutral` for delivery), present-tense step label ("User clicks link").
+  - Prevented: `caught`, with a past-tense blocked/prevented label derived per step ("Login blocked", "Click prevented", "Entry blocked", "Collection blocked"). A green "Attacker logs in" is wrong.
+  - Never ran: `not-reached`, label **"Not reached"** at every width (the full step name is the tooltip), and no time.
+  - Still ahead of the clock: **scheduled**, `Hourglass`, tertiary ink, `border-strong` rule, its scheduled time and present-tense label.
+- **Next-attack box** (`--pf-strip-next-w` 268px), during replay: a NEXT ATTACK band label, then the event name, its scheduled time and the countdown (`Attacker logs in · T+120 · in 15 min`). **Nothing else**; the list of controls belongs in the inspector.
+- **Outcome banner** (`--pf-strip-outcome-w` 448px), at completion: the box widens into the banner. **Settled (owner-approved):** the outcome banner *is* the widened last cell of the strip; there is no canvas overlay, so it never covers a node. It shows the status icon (24px), the outcome word in the outcome type (STOPPED in `caught` ink, BREACH in `missed` ink), and the reason in two lines naming the deciding step and control with their times. For improved + assume-breach: "Login attempt blocked T+120" / "Credentials reset + MFA enforced T+102". The engine's `outcome.reason` is the tooltip. All values come from `simulate()`.
+
+### Inspector (follows the selected node's job)
+A phase band with the **full** phase name and node code, then the kind icon, node title (16px) and the node kind's description. Sections are 11px band-label headings over 12–13px content. The order depends on the node's job:
+- **Containment / User notification:**
+  1. **Execution:** the state chip, the start → done times, the control switches, and "Live since T+102: …".
+  2. **Next relevant attack:** the countdown, "Login attempt in 15 min · T+120", then "Controls applied: Credentials reset, MFA enforced" (this node's controls that race the step). The wording switches to "Prevented by …" only once the clock has passed the step and the engine recorded it as prevented. Once the chain has stopped: "None. The attack chain stopped at T+120."
+  3. **Timing and outcome:** one **"Control lead time: 18 min"** line per raced step still ahead of the controls, then the outcome explanation ("The outcome is decided at T+120, when the login attempt is made. It is not credited before then.", or the caught or too-late sentence once revealed).
+  4. **Earlier attack steps** (quiet): raced steps that happened before the controls, with how long before.
+  5. **Evidence supporting the human verdict:** collapsible, collapsed by default, with the item count and combined strength.
+- **Analysis nodes** (report intake, header, URL, AI triage): **Evidence first** (full text, weight, provenance), then Checks (the config switches), then Result and timing.
+- **Human verdict:** **Approval requirements** (input mode, approvers, the time a second approval adds, the human-gate note) → **Verdict** (state chip, verdict, engine note) → **Why too late**, when it applies → evidence considered (collapsible).
+- **Provenance** closes every variant. **Sourced** (phase-DA ink, outlined) and **Reconstructed** (tertiary, outlined) are full words at 11px on every evidence row and in the legend, never abbreviated.
+- The inspector body scrolls on its own (`overflow-y: auto` under a fixed header); the page and canvas never scroll with it, and an expanded evidence list stays reachable to its last row and the provenance legend.
+
+#### Lead time and countdown are separate figures
+- **Control lead time** = attack step time − control completion time. Label: "Control lead time: 18 min". It is a fixed property of the run.
+- **Countdown** = attack step time − current case clock. Label: "Login attempt in 15 min · T+120". It changes as the clock moves.
+- Both are computed from the replay state and never hardcoded. "Min to spare" is not used, because next to a live clock it reads as a countdown.
+
+#### "Too late" names its deadline
+The inspector states which attack step was missed and by how much, naming what actually reached the user. In the engine the verdict itself emits `userWarned` at its completion, so the human verdict reads: "Too late to prevent User clicks link (T+10). Verdict completed and reached the user at T+87, 77 min after the link click (T+10)." Both times and the gap come from `simulate()`. Don't say "user warning", which reads as the User notification step (T+107). It also states what can still be stopped ("Credentials entered already at T+12; login attempt at T+120 can still be stopped."). Both come from the engine's `preventedBy` lists and step times. The result itself is never adjusted. The timeline row of a too-late node carries the same deadline: "… · too late for link click (T+10)".
 
 ### Timeline rows
-23px rows in a fixed grid: mono time `T+045` · lane (Attack with a `Crosshair` icon, or the phase code with a 8px phase square) · event text · mono technique ID · status icon + word. Rows are separated by hairline rules, with `surface-hover` on hover.
+23px rows in a fixed grid: mono time `T+045` · lane (Attack with a `Crosshair` icon, or "Defence DA/CER/PI" with an 8px phase square) · event text (one line, kept short: analysis rows give the finding count and the node summary, and the full text is in the inspector) · mono technique ID or node code · status icon + word. Rows are separated by hairline rules, with `surface-hover` on hover. Rows of the selected node use `accent-wash`.
+- Attack and defence rows share one case clock. At equal times, defence rows come before attack rows (engine order), and result rows come after the attack row that decided them.
+- **Control time and result time are separate rows.** At the control time the row reads "Containment: controls applied · …" with `Hourglass` + PENDING while the outcome is open, and `Check` + **APPLIED** (neutral treatment) once it is resolved. A separate row at the deciding attack time carries the result ("Containment result: Login attempt prevented · control lead time 18 min", CAUGHT). The control row never shows the result colour.
+- During replay the last row is the live **Now** row (running colour: "User notification running until T+107"). The list auto-scrolls to the latest event, and the header says "Following latest" (or "Paused").
+- Clicking a row selects its node and highlights it on the canvas.
 
 ### React Flow chrome
-Minimap on shell carbon, with node rectangles in their status line colour (so the minimap reads like a coverage matrix) and a sunken-carbon mask. Controls are shell-carbon buttons with subtle rules and secondary ink.
+Minimap on shell carbon, with node rectangles in their state line colour (so the minimap reads like a coverage matrix) and a sunken-carbon mask; shown only where it covers nothing (see the viewport rule). Controls are shell-carbon buttons with subtle rules and secondary ink, bottom-left. The attribution stays, at 11px in tertiary ink.
 
 ### Inputs / Fields
 Cell carbon fill, `border-strong` outline, 4px corners, 28px high, a bone caret, and a bone 2px focus ring. Invalid fields use the `missed` line plus an inline message that names the problem.
@@ -310,11 +426,13 @@ Cell carbon fill, `border-strong` outline, 4px corners, 28px high, a bone caret,
 ## Do's and Don'ts
 
 ### Do:
-- **Do** read every colour from a `--pf-*` token, or from its Tailwind alias (`bg-raised`, `text-phase-da`, `border-caught-line`).
+- **Do** read every colour from a `--pf-*` token, or from its Tailwind alias (`bg-raised`, `text-phase-da`, `border-caught-line`, `bg-pending-wash`).
 - **Do** pair every status colour with its lucide icon and its word: CAUGHT, NEUTRAL, MISSED, TOO LATE, NOT REACHED.
 - **Do** put the phase on top of a node and the result on the bottom.
 - **Do** set times as `T+072` in Red Hat Mono with tabular figures.
-- **Do** keep text at 11px or larger, and keep demo states at canvas zoom 0.85 or higher.
+- **Do** keep text at 11px or larger, and keep demo states at canvas zoom 1.
+- **Do** gate every result by the case clock and show "Controls applied · outcome pending" until the deciding attack step.
+- **Do** compute every time, lead time and countdown from the replay result.
 - **Do** use `prefers-reduced-motion`: the duration tokens drop to 0ms and the token steps node to node.
 
 ### Don't:
@@ -322,35 +440,7 @@ Cell carbon fill, `border-strong` outline, 4px corners, 28px high, a bone caret,
 - **Don't** use red, amber or green for anything except replay results.
 - **Don't** dim a node with opacity. Use the not-reached form (dashed line, no wash, tertiary ink).
 - **Don't** use mono for labels, headings or buttons.
+- **Don't** backdate a result to the control time, or write "min to spare" next to a live clock.
+- **Don't** let an edge label, minimap or overlay sit on top of a node.
 - **Don't** add cards inside panels, coloured side-stripes on list items, kickers above headings, or decorative section numbers.
 - **Don't** load fonts or icons from a CDN. Everything is self-hosted and must render offline.
-
-## Pending Refinements (owner review round 2, 2026-10-25, NOT YET APPLIED)
-
-These come from the owner's review of `screenshots/layout.png` (the static `?layout` preview of the finished dashboard). They are binding for the remaining Task 9 pass and for Tasks 10–12. Apply them, then delete this heading and fold each rule into its section above.
-
-1. **Top bar is a single row with reserved widths.** The current preview overlaps clock, AI text, state chip and scenario selector.
-   - Left: identity · case · playbook (truncates with a tooltip) · scenario selector.
-   - Centre: Replay/Pause · Step · Reset · speed · case clock (fixed width, fits `T+999`) · state chip (fixed width; Ready / Running / Paused / Complete).
-   - Right: AI provenance pill (max width, truncates with a tooltip) · Compare · a **File** menu holding Save, Load and Export SOP.
-   - Nothing may overlap at 1280, 1440 or 1600px wide. If one row can't hold it at 1280, fall back to two compact rows, and shrink the canvas instead of the node text.
-2. **Execution state ≠ result state.** A node's result (caught / missed / too-late) is shown only once the case clock reaches the attack step that decides it. Before that, a node whose controls are live shows **"Controls applied · outcome pending"** (neutral treatment plus an hourglass icon). This applies to the node footer, the inspector and the timeline. The timeline row at the control time reads "Controls applied", and a separate row at the deciding attack time records the result. Never backdate a success to the time the controls were applied. The engine's final statuses are unchanged; the UI gates them by the clock.
-3. **"Too late" names its deadline.** The inspector states which attack step was missed: "Too late to prevent User clicks link (T+10)". It also states when later steps are still preventable: "Credentials already entered at T+12; login at T+120 can still be stopped". Take both from the engine's preventedBy and step times. Never adjust the result.
-4. **Lead time and countdown are separate figures.**
-   - Lead time = attack step time − control completion time. Label: "Control lead time: 18 min".
-   - Countdown = attack step time − current case clock. Label: "Login attempt in 15 min · T+120".
-   - Both are computed from the replay state and never hardcoded.
-   - The next-attack box (top right of the strip) shows the event name, scheduled time and countdown, and nothing else. The full list of controls stays in the inspector.
-5. **Decision routing has clearance.**
-   - Give the Decision node more space on every side.
-   - Each branch gets its own source handle and a readable label chip.
-   - The branch taken is bone. Branches not taken are quiet dashed lines routed outside the main row gutter, so they don't cross other edges.
-   - Edge labels such as "Advisory input" must never overlap a node.
-6. **The inspector follows the selected node's job.**
-   - Containment / Notification: execution state + applied controls → the next relevant attack (countdown) → timing and outcome explanation (lead time) → past attack steps in a secondary section → a collapsible "Evidence supporting the human verdict".
-   - Analysis nodes: evidence first.
-   - Human verdict: approval requirements → verdict → too-late explanation if any.
-   - Source and reconstruction labels stay visible and readable.
-7. **The human verdict title is "Human verdict".** "Forced choice · 2 approvers", or "Free text · 1 approver", goes on the secondary summary line. The Human gate marker stays. Rename the node label in `src/playbooks/*.json` and update any test that matches the old label.
-
-Verification for this round: screenshots at 1280, 1440 and 1600 wide (900 tall), with palette open and collapsed, in the Running, Paused and Complete states, plus a long playbook name. Measure rendered text with Playwright (≥ 11px everywhere, node titles ≥ 14px).

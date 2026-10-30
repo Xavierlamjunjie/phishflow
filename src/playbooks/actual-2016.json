@@ -20,7 +20,7 @@
     {
       "id": "verdict",
       "kind": "humanVerdict",
-      "label": "IT verdict (free text)",
+      "label": "Human verdict",
       "position": {
         "x": 260,
         "y": 0
