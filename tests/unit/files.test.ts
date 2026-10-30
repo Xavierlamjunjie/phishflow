@@ -175,3 +175,38 @@ describe('bridge status pill', () => {
     expect(S().bridge).toEqual({ up: false, detail: 'Bridge offline', checked: true })
   })
 })
+
+describe('M3: a toast Undo only undoes its own edit', () => {
+  it('Load then Undo from the toast restores the previous playbook', () => {
+    const before = S().playbook
+    const file = { ...base(), id: 'loaded', name: 'Loaded' }
+    expect(loadPlaybookText(serializePlaybook(file), 'x.playbook.json')).toBe(true)
+    const token = S().playbook
+    expect(S().undoIf(token)).toBe(true)
+    expect(S().playbook).toEqual(before)
+  })
+  it('after another edit the toast Undo is a no-op', () => {
+    const file = { ...base(), id: 'loaded', name: 'Loaded' }
+    loadPlaybookText(serializePlaybook(file), 'x.playbook.json')
+    const token = S().playbook
+    S().updateNode('headers', { durationMin: 9 })
+    const now = S().playbook
+    expect(S().undoIf(token)).toBe(false)
+    expect(S().playbook).toBe(now)
+    // An undo and a redo in between also change the history the toast saw.
+    S().undo()
+    S().redo()
+    expect(S().undoIf(token)).toBe(false)
+  })
+  it('after the edit was already undone by Ctrl+Z, the toast Undo does not undo again', () => {
+    const file = { ...base(), id: 'loaded', name: 'Loaded' }
+    S().updateNode('headers', { durationMin: 7 })
+    const earlier = S().playbook
+    loadPlaybookText(serializePlaybook(file), 'x.playbook.json')
+    const token = S().playbook
+    S().undo()
+    expect(S().playbook).toBe(earlier)
+    expect(S().undoIf(token)).toBe(false)
+    expect(S().playbook).toBe(earlier)
+  })
+})

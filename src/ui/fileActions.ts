@@ -67,9 +67,11 @@ export function loadPlaybookText(text: string, fileName: string): boolean {
     toast.error(`Couldn't load ${fileName}`, { id: 'file', duration: 10_000, description: `${r.error}. The playbook on the canvas is unchanged.` })
     return false
   }
-  const { loadPlaybook, undo } = useAppStore.getState()
+  const { loadPlaybook } = useAppStore.getState()
   loadPlaybook(r.playbook)
-  toast.success(`Loaded ${r.playbook.name}`, { id: 'file', action: { label: 'Undo', onClick: () => undo() } })
+  // M3: the toast's Undo undoes this load only while nothing else has changed the history since.
+  const after = useAppStore.getState().playbook
+  toast.success(`Loaded ${r.playbook.name}`, { id: 'file', action: { label: 'Undo', onClick: () => { useAppStore.getState().undoIf(after) } } })
   return true
 }
 

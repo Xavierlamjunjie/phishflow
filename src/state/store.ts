@@ -179,6 +179,11 @@ export interface AppState {
   setSpeed(s: Speed): void; toggleCompare(): void;
   togglePalette(): void;
   undo(): void; redo(): void;
+  /**
+   * M3: a toast's Undo. Undo only while `after` (the playbook the toast's edit produced) is still the current one;
+   * once anything else changed the history (an edit, an undo, a load) it is a no-op. True when it undid.
+   */
+  undoIf(after: Playbook): boolean;
 }
 
 export interface BridgeStatus { up: boolean; detail: string; checked: boolean }
@@ -501,6 +506,11 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       const prev = history.past.at(-1)
       if (!prev) return
       restore(prev, { past: history.past.slice(0, -1), future: [playbook, ...history.future].slice(0, HISTORY_MAX) })
+    },
+    undoIf: (after) => {
+      if (get().playbook !== after || get().history.past.length === 0) return false
+      get().undo()
+      return true
     },
     redo: () => {
       const { history, playbook } = get()

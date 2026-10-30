@@ -106,7 +106,7 @@ export function ComparePanel() {
   const aiMode = useAppStore((s) => s.aiMode)
   const replayAi = useAppStore((s) => s.replay.ai)
   const current = useAppStore((s) => s.playbook)
-  const { toggleCompare, setPlaybook, undo } = useAppStore.getState()
+  const { toggleCompare, setPlaybook } = useAppStore.getState()
 
   // One AI result for both playbooks: the replay's when there is one, otherwise resolved once here.
   const [own, setOwn] = useState<{ key: string; triage: TriageResult } | null>(null)
@@ -125,7 +125,9 @@ export function ComparePanel() {
 
   const open = (p: Playbook) => {
     setPlaybook(structuredClone(p))
-    toast(`Opened ${p.name} on the canvas`, { action: { label: 'Undo', onClick: () => undo() } })
+    // M3: Undo from the toast only while this is still the latest change.
+    const after = useAppStore.getState().playbook
+    toast(`Opened ${p.name} on the canvas`, { action: { label: 'Undo', onClick: () => { useAppStore.getState().undoIf(after) } } })
   }
 
   return (
