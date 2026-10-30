@@ -38,6 +38,9 @@ export const isNodeKind = (k: unknown): k is NodeKind =>
 /** Band-label type: 11px semibold, condensed, uppercase, tracked. */
 export const bandLabel = 'text-2xs font-semibold uppercase tracking-[var(--pf-tracking-label)] [font-stretch:var(--pf-stretch-condensed)]'
 
+/** I5: React key for an ATT&CK tag chip; the index keeps a repeated tag (in memory) from colliding. */
+export const tagKey = (tag: string, i: number) => `${i}-${tag}`
+
 export const t = (m: number) => `T+${m}`
 export const t3 = (m: number) => `T+${String(Math.max(0, m)).padStart(3, '0')}`
 export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)

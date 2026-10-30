@@ -9,12 +9,12 @@ import { replayFacts } from '@/ui/replayFacts'
 
 export function useReplayView() {
   const output = useAppStore((s) => s.replay.output)
-  const playing = useAppStore((s) => s.replay.playing)
   // Whole minutes: panels re-render once per case minute, not once per animation frame.
   const clock = useAppStore((s) => Math.floor(s.replay.clockMin))
   const playbook = useAppStore((s) => s.playbook)
   const caseFile = useAppStore((s) => s.caseFile)
-  const run = runStateOf({ output, playing, clockMin: clock })
+  // The run state from the unfloored clock (I4); a string, so it re-renders only when the state changes.
+  const run = useAppStore((s) => runStateOf(s.replay))
   // Graph edits clear the result, so it always covers the playbook; the guard keeps a stray one from throwing.
   const result: ReplayResult | null = output?.ok && playbook.nodes.every((n) => output.nodeResults[n.id]) ? output : null
   const facts = useMemo(() => (result ? replayFacts(caseFile, result, clock, run === 'complete') : null), [caseFile, result, clock, run])

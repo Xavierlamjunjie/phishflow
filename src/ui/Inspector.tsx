@@ -14,7 +14,7 @@ import { NODE_TYPES } from '@/domain/nodeTypes'
 import { effectiveDuration } from '@/domain/evaluators'
 import { combineEvidence } from '@/domain/evidence'
 import type { AttackStep, CaseFile, Playbook, PlaybookNode } from '@/domain/types'
-import { Glyph, KIND_ICON, PHASE, STATUS, bandLabel, cap, nodeCodes, t, verdictMode } from '@/ui/vocab'
+import { Glyph, KIND_ICON, PHASE, STATUS, bandLabel, cap, nodeCodes, t, tagKey, verdictMode } from '@/ui/vocab'
 import { isResolved as resolved, type NodeLook } from '@/ui/PlaybookNodeView'
 import { issueText } from '@/ui/replayView'
 import {
@@ -316,10 +316,10 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
     <span className="flex min-w-0 flex-col gap-1">
       {tags.length > 0 && (
         <ul aria-label="ATT&CK techniques" className="flex flex-wrap gap-1">
-          {tags.map((tag) => (
-            <li key={tag} className="inline-flex h-[22px] items-center gap-0.5 rounded-[var(--pf-radius-cell)] bg-overlay pl-1.5 font-mono text-2xs text-ink-2">
+          {tags.map((tag, i) => (
+            <li key={tagKey(tag, i)} className="inline-flex h-[22px] items-center gap-0.5 rounded-[var(--pf-radius-cell)] bg-overlay pl-1.5 font-mono text-2xs text-ink-2">
               {tag}
-              <button type="button" aria-label={`Remove ${tag}`} onClick={() => onChange(tags.filter((x) => x !== tag))}
+              <button type="button" aria-label={`Remove ${tag}`} onClick={() => onChange(tags.filter((_, j) => j !== i))}
                 className="grid size-[18px] place-items-center rounded-[var(--pf-radius-cell)] text-ink-3 hover:bg-hover hover:text-ink">
                 <X size={11} aria-hidden />
               </button>

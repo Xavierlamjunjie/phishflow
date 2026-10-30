@@ -6,7 +6,7 @@ import { Hourglass, Info, Timer, UserRoundCheck } from 'lucide-react'
 import { NODE_TYPES } from '@/domain/nodeTypes'
 import { effectiveDuration } from '@/domain/evaluators'
 import type { NodeStatus, PlaybookNode } from '@/domain/types'
-import { Glyph, KIND_ICON, NODE_H, NODE_W, PHASE, STATUS, bandLabel, t } from '@/ui/vocab'
+import { Glyph, KIND_ICON, NODE_H, NODE_W, PHASE, STATUS, bandLabel, t, tagKey } from '@/ui/vocab'
 
 /** Execution state or result. Before any replay a node reads as `waiting` (the preview's Ready state). */
 export type NodeLook = NodeStatus | 'waiting' | 'running' | 'pending'
@@ -127,8 +127,8 @@ export function PlaybookNodeView({ data, selected }: NodeProps<PlaybookFlowNode>
         <div className="mt-1 text-xs whitespace-nowrap text-ink-2">{data.summary}</div>
         {n.attackTags.length > 0 && (
           <div className="mt-1.5 flex gap-0.5">
-            {n.attackTags.map((tag) => (
-              <span key={tag} className="rounded-[var(--pf-radius-cell)] bg-overlay px-1 font-mono text-2xs text-ink-3">{tag}</span>
+            {n.attackTags.map((tag, i) => (
+              <span key={tagKey(tag, i)} className="rounded-[var(--pf-radius-cell)] bg-overlay px-1 font-mono text-2xs text-ink-3">{tag}</span>
             ))}
           </div>
         )}

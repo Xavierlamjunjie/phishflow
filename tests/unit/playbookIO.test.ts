@@ -112,3 +112,19 @@ describe('playbookIO', () => {
     expect(parsePlaybook(JSON.stringify(ok)).ok).toBe(true)
   })
 })
+
+describe('checkpoint 3: parsePlaybook hardening', () => {
+  it('I4: rejects a fractional durationMin with a clear error', () => {
+    const p = base()
+    p.nodes[1].durationMin = 2.5
+    expect(err(p)).toMatch(/headers.*durationMin.*whole number/i)
+    p.nodes[1].durationMin = 3
+    expect(parsePlaybook(JSON.stringify(p)).ok).toBe(true)
+  })
+  it('I5: de-duplicates attackTags, keeping the first order', () => {
+    const p = base()
+    p.nodes[1].attackTags = ['T1566.002', 'T1078', 'T1566.002', 'T1078']
+    const r = parsePlaybook(JSON.stringify(p))
+    expect(r.ok && r.playbook.nodes[1].attackTags).toEqual(['T1566.002', 'T1078'])
+  })
+})

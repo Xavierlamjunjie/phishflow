@@ -9,6 +9,7 @@ import improved from '../../src/playbooks/improved-credential-phish.json'
 import { simulate, type ReplayResult } from '../../src/domain/replay'
 import type { CaseFile, Playbook } from '../../src/domain/types'
 import { Inspector } from '../../src/ui/Inspector'
+import { tagKey } from '../../src/ui/vocab'
 
 const CASE = caseJson as unknown as CaseFile
 const PB = improved as unknown as Playbook
@@ -88,5 +89,13 @@ describe.each([true, false])('C1 reveal rule in the inspector (editable=%s), imp
     const { text } = render('contain', 105, editable)
     expect(text).toMatch(/Controls applied/)
     expect(text).toMatch(/Control lead time: 18 min/)
+  })
+})
+
+describe('I5: duplicate ATT&CK tags never collide as React keys', () => {
+  it('tagKey (used by the node and the inspector chips) is unique for a repeated tag', () => {
+    const tags = ['T1566.002', 'T1078', 'T1566.002']
+    expect(new Set(tags.map(tagKey)).size).toBe(tags.length)
+    expect(tagKey('T1078', 1)).toBe('1-T1078')
   })
 })

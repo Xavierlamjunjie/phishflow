@@ -200,12 +200,12 @@ export function AiPill({ ai, live, detail }: { ai: TriageResult | null; live?: b
 
 function EditorReplayControls() {
   const output = useAppStore((s) => s.replay.output)
-  const playing = useAppStore((s) => s.replay.playing)
   const speed = useAppStore((s) => s.replay.speed)
   const resolving = useAppStore((s) => s.replay.resolving)
   // Re-render once per case minute, not once per animation frame.
   const clock = useAppStore((s) => Math.floor(s.replay.clockMin))
-  const run = runStateOf({ output, playing, clockMin: clock })
+  // Run state from the unfloored clock (I4).
+  const run = useAppStore((s) => runStateOf(s.replay))
   const { runReplay, play, pause, step, reset, setSpeed, cancelAi } = useAppStore.getState()
   const ok = output?.ok === true
   const onPrimary = () => {

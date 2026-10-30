@@ -39,16 +39,18 @@ export function advanceClock(clockMin: number, dtMs: number, speed: Speed, end: 
   return Math.min(end, Math.max(0, clockMin) + (dtMs / 1000) * CLOCK_RATE_MIN_PER_S * speed)
 }
 
-/** The first engine event time strictly after the (whole-minute) clock; the end when none is left. */
+/** The first engine event time strictly after the clock (compared unfloored); the end when none is left. */
 export function nextEventTime(output: ReplayOutput | null, clockMin: number): number {
   if (!output?.ok) return clockMin
-  const now = Math.floor(clockMin)
-  const later = output.events.map((e) => e.tMin).filter((t) => t > now)
+  const later = output.events.map((e) => e.tMin).filter((t) => t > clockMin)
   return later.length ? Math.min(...later) : replayEnd(output)
 }
 
 export type RunState = 'ready' | 'running' | 'paused' | 'complete'
-/** The state chip's word for a replay: no result or the Ready clock is Ready; the end is Complete. */
+/**
+ * The state chip's word for a replay: no result or the Ready clock is Ready; the end is Complete. Pass the
+ * unfloored clock: a whole-minute clock never reaches a fractional end (I4).
+ */
 export function runStateOf(r: Pick<ReplayState, 'output' | 'clockMin' | 'playing'>): RunState {
   if (!r.output?.ok || r.clockMin < 0) return 'ready'
   if (r.clockMin >= replayEnd(r.output)) return 'complete'

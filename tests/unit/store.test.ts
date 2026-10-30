@@ -310,3 +310,26 @@ describe('store: I1 multi-select', () => {
     expect(S().selectedNodeId).toBe('urls')
   })
 })
+
+describe('store: I4 fractional case times', () => {
+  // A hand-made result with fractional event times (parsePlaybook now refuses fractional durations, but the
+  // clock helpers must not depend on that).
+  const frac = { ok: true, outcome: { kind: 'stopped', reason: '', stoppedAtStepId: null }, nodeResults: {}, path: [], warnings: [],
+    events: [0, 10.5, 10.7, 20.5].map((tMin) => ({ tMin, side: 'defence', text: '', status: 'neutral' })) } as unknown as Parameters<typeof nextEventTime>[0]
+  it('nextEventTime compares the unfloored clock', () => {
+    expect(nextEventTime(frac, 10.6)).toBe(10.7)
+    expect(nextEventTime(frac, 10.5)).toBe(10.7)
+    expect(nextEventTime(frac, 10)).toBe(10.5)
+    expect(nextEventTime(frac, 20.5)).toBe(20.5)
+  })
+  it('runStateOf is complete at a fractional end and not before', () => {
+    expect(runStateOf({ output: frac, clockMin: 20.5, playing: false })).toBe('complete')
+    expect(runStateOf({ output: frac, clockMin: 20.4, playing: false })).toBe('paused')
+  })
+  it('the editor reads the run state from the unfloored clock (useReplayView, top bar)', () => {
+    useAppStore.setState({ replay: { ...S().replay, output: frac, clockMin: 20.5, playing: false } })
+    expect(runStateOf(S().replay)).toBe('complete')
+    // The whole-minute clock the panels render with would read paused at T+20: the run state must not use it.
+    expect(runStateOf({ ...S().replay, clockMin: Math.floor(S().replay.clockMin) })).toBe('paused')
+  })
+})

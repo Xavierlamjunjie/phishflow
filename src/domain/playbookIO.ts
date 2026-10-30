@@ -53,6 +53,7 @@ function parseNode(raw: unknown, i: number): PlaybookNode {
   if (!isNum(d) || d < 0 || d > MAX_DURATION_MIN) {
     return bad(`Node "${id}" has an invalid durationMin (must be a number from 0 to ${MAX_DURATION_MIN})`)
   }
+  if (!Number.isInteger(d)) return bad(`Node "${id}" has a fractional durationMin ${d} (must be a whole number of minutes)`)
   const tags = raw.attackTags
   if (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string')) {
     return bad(`Node "${id}" has invalid attackTags (must be a list of strings)`)
@@ -67,7 +68,8 @@ function parseNode(raw: unknown, i: number): PlaybookNode {
     config[k] = v as string | boolean | number
   }
   return { id, kind: kind as NodeKind, label: raw.label, position: { x: pos.x, y: pos.y },
-    durationMin: d, attackTags: [...(tags as string[])], config }
+    // Duplicate technique tags are dropped (first occurrence kept), so each tag is shown once.
+    durationMin: d, attackTags: [...new Set(tags as string[])], config }
 }
 
 function parseEdge(raw: unknown, i: number, ids: Set<string>): PlaybookEdge {
