@@ -18,7 +18,7 @@ import { Glyph, KIND_ICON, PHASE, STATUS, bandLabel, cap, nodeCodes, t, verdictM
 import { isResolved as resolved, type NodeLook } from '@/ui/PlaybookNodeView'
 import { issueText } from '@/ui/replayView'
 import {
-  controlLabels as labels, controlText, evidenceBefore, lastEventOf, mins, replayFacts, stepEventName, stepShort,
+  controlLabels as labels, controlText, evidenceAt, lastEventOf, mins, replayFacts, stepEventName, stepShort,
   type ReplayFacts,
 } from '@/ui/replayFacts'
 import {
@@ -67,6 +67,17 @@ function Section({ title, children, right, quiet }: { title: string; children: R
 }
 const Meta = ({ children }: { children: ReactNode }) =>
   <span className="font-mono text-2xs font-normal normal-case tracking-normal text-ink-3">{children}</span>
+
+/**
+ * A step's case times, gated by its look (reveal rule): nothing before it starts, "T+87 → until T+102" while it
+ * runs, "T+87 → T+102" once it has finished. The duration is config, so it always shows when given.
+ */
+function StepTimes({ look, start, end, dur }: { look: NodeLook; start: number | null; end: number | null; dur?: number }) {
+  const d = dur !== undefined ? mins(dur) : null
+  if (look === 'waiting' || start === null || end === null) return d ? <Meta>{d}</Meta> : null
+  if (look === 'running') return <Meta>{t(start)} → until {t(end)}{d && ` · ${d}`}</Meta>
+  return <Meta>{t(start)} → {t(end)}{d && ` · ${d}`}</Meta>
+}
 
 /** Inline time with optional emphasis. */
 const T = ({ m, strong }: { m: number; strong?: boolean }) =>
@@ -368,10 +379,18 @@ function ReplayHint({ output, playbook }: { output: ReplayOutput | null | undefi
 function VerdictEvidence({ c, title }: { c: RCtx; title: string }) {
   const [open, setOpen] = useState(c.evidenceOpen)
   const kindOf = (id: string) => c.playbook.nodes.find((x) => x.id === id)?.kind
-  const items = evidenceBefore(c.facts.result, kindOf, c.n.id)
+  // Reveal rule: only evidence from steps that have finished on the case clock.
+  const items = evidenceAt(c.facts, kindOf, c.n.id)
   const strength = combineEvidence(items.map((e) => e.weight))
   const C = open ? ChevronDown : ChevronRight
   const bodyId = useId()
+  if (items.length === 0) {
+    return (
+      <Section title={title} quiet>
+        <p className="text-xs text-ink-3">No evidence yet. It comes in as the analysis steps finish.</p>
+      </Section>
+    )
+  }
   return (
     <section className="border-b border-line px-3 py-2">
       <h3 className={`${bandLabel} text-ink-2`}>
@@ -408,34 +427,47 @@ function ResponseInspector({ c }: { c: RCtx }) {
   const r = F.result.nodeResults[n.id]
   const look = F.nodeLook(n.id)
   const started = look !== 'waiting'
+  // Finished: the controls are live (pending or a result). Only then do the end time's consequences show: lead
+  // times, earlier steps measured against the controls, and "Controls applied".
   const live = started && look !== 'running'
+  // The controls this node applies: from the engine once it has started (a waiting node may never get them, e.g.
+  // a notification that sees no verdict), from the config before then.
+  const controls = started ? r.controls : configControls(n)
   const raced = F.racedSteps(r.controls).map((s) => ({ s, at: F.stepAt(s.id) })).filter((x): x is { s: AttackStep; at: number } => x.at !== null)
   const upcoming = F.chainOver() ? [] : raced.filter((x) => x.at > F.clock && x.at >= (r.endMin ?? 0))
-  const next = upcoming[0]
-  const ahead = raced.filter((x) => r.endMin !== null && x.at >= r.endMin)
-  const before = raced.filter((x) => r.endMin !== null && x.at < r.endMin && F.shown(x.at))
+  const next = started ? upcoming[0] : undefined
+  const ahead = live ? raced.filter((x) => r.endMin !== null && x.at >= r.endMin) : []
+  const before = live ? raced.filter((x) => r.endMin !== null && x.at < r.endMin && F.shown(x.at)) : []
   const d = F.decider(n.id)
   const stop = F.stopEvent
   const blockedBy = (s: AttackStep) => s.preventedBy.filter((k) => r.controls.includes(k))
+  const prevented = (s: AttackStep, at: number) => F.stepEvent(s.id)?.status === 'prevented' && F.shown(at)
   return (
     <>
-      <Section title="Execution" right={r.startMin !== null ? <Meta>{t(r.startMin)} → {t(r.endMin!)} · {mins(effectiveDuration(n))}</Meta> : undefined}>
+      <Section title="Execution" right={<StepTimes look={look} start={r.startMin} end={r.endMin} dur={effectiveDuration(n)} />}>
         <LookChip look={look} end={r.endMin} />
         <ControlSwitches n={n} edit={c.edit} />
         <p className="mt-1.5 text-xs text-ink-2">
           {live ? <>Live since <T m={r.endMin!} strong />: {labels(r.controls)}.</>
             : started ? <>Takes effect at <T m={r.endMin!} strong />: {labels(r.controls)}.</>
-              : <>Applies {labels(r.controls)} when the step finishes.</>}
+              : controls.length ? <>Applies {labels(controls)} when the step finishes.</> : <>No controls enabled.</>}
         </p>
       </Section>
 
       <Section title="Next relevant attack">
-        {next ? (
+        {!started ? (
+          <span className="text-xs text-ink-3">Shown once this step starts.</span>
+        ) : next ? (
           <div className="flex flex-col gap-0.5">
             <span data-measure="countdown" className="text-sm text-ink">
               {stepEventName(next.s)} in <span className="font-mono font-semibold text-signal">{mins(next.at - Math.max(0, F.clock))}</span> · <T m={next.at} strong />
             </span>
-            <span className="text-xs text-ink-2">{next.s.label} ({next.s.attackId}). {F.stepEvent(next.s.id)?.status === 'prevented' && F.shown(next.at) ? 'Prevented by' : 'Controls applied:'} {labels(blockedBy(next.s))}.</span>
+            <span className="text-xs text-ink-2">
+              {next.s.label} ({next.s.attackId}).{' '}
+              {prevented(next.s, next.at) ? <>Prevented by {labels(blockedBy(next.s))}.</>
+                : live ? <>Controls applied: {labels(blockedBy(next.s))}.</>
+                  : <>Raced by {labels(blockedBy(next.s))}, once this step finishes.</>}
+            </span>
           </div>
         ) : <span className="text-xs text-ink-2">{F.chainOver() && stop ? <>None. The attack chain stopped at <T m={stop.tMin} />.</> : <>No attack step raced by these controls is still ahead of the clock.</>}</span>}
       </Section>
@@ -545,7 +577,7 @@ function VerdictInspector({ c }: { c: Ctx }) {
   return (
     <>
       <ApprovalRequirements c={c} />
-      <Section title="Verdict" right={r.startMin !== null ? <Meta>{t(r.startMin)} → {t(r.endMin!)}</Meta> : undefined}>
+      <Section title="Verdict" right={<StepTimes look={look} start={r.startMin} end={r.endMin} />}>
         <div className="flex flex-col gap-1">
           <LookChip look={look} end={r.endMin} />
           {resolved(look) && <span className="text-sm text-ink">{cap(r.verdict ?? 'none')} <span className="text-xs text-ink-2">· {controlText(r.note)}</span></span>}
@@ -635,7 +667,7 @@ function AnalysisInspector({ c }: { c: Ctx }) {
           : <span className="text-xs text-ink-3">No evidence until the step finishes.</span>}
       </Section>
       <AnalysisConfig c={c} />
-      <Section title="Result and timing" right={r.startMin !== null ? <Meta>{t(r.startMin)} → {t(r.endMin!)} · {mins(effectiveDuration(n))}</Meta> : undefined}>
+      <Section title="Result and timing" right={<StepTimes look={look} start={r.startMin} end={r.endMin} dur={effectiveDuration(n)} />}>
         <LookChip look={look} end={r.endMin} />
       </Section>
       {c.edit && <StepSettings n={n} edit={c.edit} />}

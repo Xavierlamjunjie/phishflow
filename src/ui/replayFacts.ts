@@ -175,6 +175,32 @@ export function evidenceBefore(result: ReplayResult, nodeKindOf: (id: string) =>
   return order.slice(0, upto).flatMap((id) => result.nodeResults[id]?.evidence ?? [])
 }
 
+/**
+ * The evidence a human verdict weighed, as far as the case clock has got (reveal rule): only items from steps
+ * that have finished (endMin <= clock). Until the replay completes, a step the token has not reached reads like
+ * one it will reach (the evidence so far on the path), so the evidence count never gives the route away early.
+ */
+export function evidenceAt(F: Pick<ReplayFacts, 'result' | 'clock' | 'complete'>, nodeKindOf: (id: string) => string | undefined, nodeId: string) {
+  const R = F.result
+  const done = (id: string) => { const end = R.nodeResults[id]?.endMin; return end !== null && end !== undefined && end <= F.clock }
+  const onPath = R.path.some((p) => p.nodeId === nodeId)
+  if (onPath) {
+    const order = R.path.map((p) => p.nodeId)
+    const at = order.indexOf(nodeId)
+    let upto = at
+    if (nodeKindOf(nodeId) !== 'humanVerdict') {
+      for (let i = at - 1; i >= 0; i--) if (nodeKindOf(order[i]) === 'humanVerdict') { upto = i; break }
+    }
+    return order.slice(0, upto).filter(done).flatMap((id) => R.nodeResults[id]?.evidence ?? [])
+  }
+  if (F.complete) return []
+  // Not on the path, but the replay has not said so yet: the evidence the path has produced so far, up to its
+  // first human verdict.
+  const order = R.path.map((p) => p.nodeId)
+  const verdictAt = order.findIndex((id) => nodeKindOf(id) === 'humanVerdict')
+  return order.slice(0, verdictAt < 0 ? order.length : verdictAt).filter(done).flatMap((id) => R.nodeResults[id]?.evidence ?? [])
+}
+
 /* ---------- run state and the pre-replay schedule (shared by the top bar, strip and timeline) ---------- */
 
 /** The player's state as the top bar's state chip names it (defined with the clock, in the store). */
