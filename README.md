@@ -17,6 +17,7 @@ Screenshots of each beat are written to `screenshots/` (gitignored) when you run
 
 ```
 npm install
+npx playwright install chromium   # once, on a fresh machine, before npm run e2e
 npm run dev        # Vite on http://localhost:5173 and the bridge on 127.0.0.1:8787
 npm test           # unit tests (Vitest)
 npm run typecheck  # tsc --noEmit
@@ -24,6 +25,8 @@ npm run e2e        # Playwright, including the scripted demo; starts Vite itself
 ```
 
 Open http://localhost:5173. Stop `npm run dev` with Ctrl+C in its terminal. `npm run dev:web` starts the UI alone, and `npm run dev:bridge` starts the bridge alone. The e2e suite never starts the bridge.
+
+To demo from a production build: `npm run build && npm run preview`, with `npm run dev:bridge` in a second terminal.
 
 ## Demo script (about 3 minutes)
 
@@ -87,6 +90,8 @@ Case sources:
 - CBS News, "The phishing email that hacked the account of the campaign chairman": https://www.cbsnews.com/news/the-phishing-email-that-hacked-the-account-of-john-podesta
 - P3ISYS, "The Podesta emails, anatomy of an attack": https://www.p3isys.com/p3isys-tech-blog/153-podestahack
 - The Stranger, "The typo that killed America" (reports the December 2016 NYT account): https://www.thestranger.com/uncategorized/the-typo-that-killed-america-24744794/
+
+Citation URLs are kept exactly as published, even where the URL slug contains a person's name.
 
 People in the case are named by role (campaign chairman, IT staffer). "Podesta 2016" is the one exception, because it is the widely used case name.
 

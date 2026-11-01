@@ -3,11 +3,13 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
     "dev": "concurrently -n web,bridge \"npm run dev:web\" \"npm run dev:bridge\"",
     "dev:web": "vite --port 5173 --strictPort",
     "dev:bridge": "tsx bridge/server.ts",
     "build": "vite build",
+    "preview": "vite preview --port 5173 --strictPort",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test"

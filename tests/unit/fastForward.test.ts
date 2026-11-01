@@ -41,8 +41,7 @@ describe('R27: fast-forward idle stretches', () => {
 
   it.each(Object.keys(PLAYBOOKS).flatMap((p) => SCENARIOS.map((s) => [p, s] as const)))('%s / %s replays in <= 35 s at 1x', (p, sc) => {
     const R = sim(PLAYBOOKS[p], sc)
-    const { seconds, end } = play(R, 1)
-    console.log(`R27 measured ${p} / ${sc}: end T+${end}, ${seconds.toFixed(2)} s at 1x`)
+    const { seconds } = play(R, 1)
     expect(seconds).toBeLessThanOrEqual(35)
     expect(seconds).toBeGreaterThan(10) // still a race to watch, not a jump to the end
   })

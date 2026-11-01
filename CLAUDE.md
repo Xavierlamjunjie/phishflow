@@ -69,7 +69,7 @@ Never report done while any of them fails. If a failure was there before you sta
 
 ## Layout
 
-- `src/domain/`: types, `nodeTypes.ts` (node registry), `evaluators.ts`, `evidence.ts`, `graph.ts` (validation), `replay.ts` (`simulate`), `playbookIO.ts` (`parsePlaybook`), `sop.ts`, `heuristic.ts`.
+- `src/domain/`: types, `nodeTypes.ts` (node registry), `evaluators.ts`, `evidence.ts`, `graph.ts` (validation), `replay.ts` (`simulate`), `playbookIO.ts` (`parsePlaybook`), `emailText.ts`, `sop.ts`, `heuristic.ts`.
 - `src/cases/podesta-2016.json`, `src/playbooks/*.json`: shipped data.
 - `src/ai/provider.ts`: `resolveTriage`, `checkBridgeHealth`.
 - `src/state/`: zustand `store.ts`, `autosave.ts`.

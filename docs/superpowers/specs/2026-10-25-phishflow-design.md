@@ -1,7 +1,7 @@
 # PhishFlow — Design
 
 Date: 2026-10-25
-Status: Draft, awaiting owner approval
+Status: Approved by owner; v1 implemented 2026-11-01
 Working name: **PhishFlow** (owner may rename)
 
 ---
