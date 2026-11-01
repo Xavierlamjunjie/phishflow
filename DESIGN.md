@@ -291,6 +291,8 @@ A fixed shell at 1440×900, separated by 1px `border-subtle` rules, never by gap
 | Timeline | 216px expanded (about 8 rows of 23px), 32px collapsed | `--pf-timeline-h`, `--pf-timeline-row-h` |
 | Canvas | the rest: 1080×584 at 1440 with the palette collapsed, 888×584 with it open | |
 
+Below 1400px wide the top bar uses two 36px rows (owner-approved 2026-11-01); at 1400px and above it is one row.
+
 The spacing scale is a 4px base (2, 4, 6, 8, 12, 16, 20, 24, 32, 40). Groups are tight (4–8px) and separate sections get 16–24px. v1 has no mobile layout. Widths from 1280 to 1600 keep the rails fixed and give the canvas the extra space; when width runs out, the canvas shrinks, never the node text.
 
 ### Canvas layout and viewport
@@ -397,7 +399,7 @@ A phase band with the **full** phase name and node code, then the kind icon, nod
   3. **Timing and outcome:** one **"Control lead time: 18 min"** line per raced step still ahead of the controls, then the outcome explanation ("The outcome is decided at T+120, when the login attempt is made. It is not credited before then.", or the caught or too-late sentence once revealed).
   4. **Earlier attack steps** (quiet): raced steps that happened before the controls, with how long before.
   5. **Evidence supporting the human verdict:** collapsible, collapsed by default, with the item count and combined strength.
-- **Analysis nodes** (report intake, header, URL, AI triage): **Evidence first** (full text, weight, provenance), then Checks (the config switches), then Result and timing.
+- **Analysis nodes** (report intake, header, URL, AI triage): **Evidence first** (full text, weight, provenance), then Checks (the config switches), then Result and timing. The URL-analysis summary wording "Redirect · lookalike .tk · harvest" is owner-approved.
 - **Human verdict:** **Approval requirements** (input mode, approvers, the time a second approval adds, the human-gate note) → **Verdict** (state chip, verdict, engine note) → **Why too late**, when it applies → evidence considered (collapsible).
 - **Provenance** closes every variant. **Sourced** (phase-DA ink, outlined) and **Reconstructed** (tertiary, outlined) are full words at 11px on every evidence row and in the legend, never abbreviated.
 - The inspector body scrolls on its own (`overflow-y: auto` under a fixed header); the page and canvas never scroll with it, and an expanded evidence list stays reachable to its last row and the provenance legend.

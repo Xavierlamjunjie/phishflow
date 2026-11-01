@@ -115,7 +115,7 @@ export function Timeline({ rows: all, running, clock, run, selectedNodeId, onSel
           className="-ml-1 flex size-5 items-center justify-center rounded-[var(--pf-radius-cell)] text-ink-3 hover:bg-hover hover:text-ink">
           <Chevron size={14} aria-hidden />
         </button>
-        <h2 className="text-xs font-semibold text-ink">Incident timeline</h2>
+        <h2 className="text-lg font-semibold text-ink">Incident timeline</h2>
         <span className="text-xs text-ink-3">{all.length} events · case clock, minutes from delivery</span>
         <span className="ml-auto text-xs text-ink-3">{run === 'running' ? 'Following latest' : run === 'paused' ? 'Paused' : ''}</span>
       </header>
