@@ -284,7 +284,7 @@ A fixed shell at 1440×900, separated by 1px `border-subtle` rules, never by gap
 
 | Region | Size | Token |
 |---|---|---|
-| Top bar | 48px high, one row | `--pf-topbar-h` |
+| Top bar | 48px high, one row at 1400px and wider; two 36px rows below 1400px (owner-approved 2026-11-01) | `--pf-topbar-h` |
 | Attack-chain strip | 56px high, full width under the top bar | `--pf-strip-h` |
 | Step palette | 232px expanded, 40px icon rail collapsed | `--pf-palette-w`, `--pf-palette-w-collapsed` |
 | Inspector | 320px | `--pf-inspector-w` |
