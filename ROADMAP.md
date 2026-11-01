@@ -6,10 +6,10 @@ v1 (Beats 1 and 2) is done. This file drives Beat 3: the AI writes a simulated p
 
 1. Read `CLAUDE.md`, `ROADMAP.md`, `PRODUCT.md`, `DESIGN.md`.
 2. Take the **top unchecked item** in "Up next". Only that one. Do not start the next one.
-3. Build it test-first. Touch only the files under "Files to touch". Never touch "Files NOT to touch". If you need another file, stop and ask the owner.
+3. Build it test-first. Touch only the files under "Files to touch". Never touch "Files NOT to touch" ("touch" means modify; reading and importing are allowed). If you need another file, stop and ask the owner.
 4. Run the item's checks. Every item also runs the standard checks from `CLAUDE.md`: `npm test`, `npm run typecheck`, `npm run e2e`. UI items also run `/impeccable audit` and take Playwright screenshots at 1440x900.
 5. Stop and report: files changed, real test and typecheck output with counts, screenshot paths, the audit result (UI items), open doubts.
-6. Owner approves: tick the box, add one Changelog line (date, ID, summary, commit hash), commit locally. Owner rejects: fix and report again.
+6. Owner approves: commit the item locally, then make a second tiny commit, `docs: changelog <ID>`, that ticks the box and adds the Changelog line (date, ID, summary) with the first commit's hash. Owner rejects: fix and report again.
 
 Sizes: S is one or two files plus tests. M is a handful of files plus tests. Anything bigger is split before it is listed. Baseline when this file was written: 275 unit tests and 28 e2e tests pass, and typecheck is clean. A change that lowers either count needs an explanation in the report.
 
@@ -22,16 +22,16 @@ Dependencies are in item order. Do not start an item whose "Depends on" item is 
 The generator must be safe by construction. The model only writes the **text of one phishing email and its signals** (a "variant"). Code, not the model, supplies the attack chain, scenarios, timings, ids, provenance tags and the `SIMULATION` title. Everything the model returns is validated twice (variant shape, then the assembled case) before the app ever sees it.
 
 - [ ] **R1a (S): case parser `parseCase`**
-  - **Goal:** shape-only validation of untrusted case JSON, mirroring `parsePlaybook` in `src/domain/playbookIO.ts`. Returns `{ ok: true, caseFile }` or `{ ok: false, error }`. Never throws. Builds the result from an allow-list of known fields, so unknown keys (for example `attachments` or `html`) are dropped.
+  - **Goal:** shape-only validation of untrusted case JSON, mirroring `parsePlaybook` in `src/domain/playbookIO.ts`. Returns `{ ok: true, caseFile }` or `{ ok: false, error }`. Never throws. Builds the result from an allow-list of known fields, so unknown keys (for example `attachments` or `html`) are dropped. The allow-list must include every field present in `src/cases/podesta-2016.json`; read that file and `types.ts` first.
   - **Files to touch:** create `src/domain/caseIO.ts`; create `tests/unit/caseIO.test.ts`.
   - **Files NOT to touch:** `src/domain/types.ts`, `src/domain/playbookIO.ts`, `src/domain/replay.ts`, `src/domain/evaluators.ts`, `src/cases/*`, `src/playbooks/*`, `bridge/*`, `src/ui/*`, `src/state/*`, `package.json`, `DESIGN.md`.
   - **Acceptance criteria:**
     - `parseCase(JSON.stringify(shippedCase))` returns ok, and the result deep-equals the shipped `src/cases/podesta-2016.json`.
-    - It returns `{ ok: false }` with an error naming the problem for: not JSON; JSON that is not an object; wrong `schemaVersion`; missing `email`; a fact whose `provenance` is not `sourced` or `reconstructed`; a `sourced` fact with no `source`; an auth value outside `pass`/`fail`/`none`; `groundTruth` outside `malicious`/`suspicious`/`benign`; a `date` that is not `YYYY-MM-DD`; a non-finite number; empty `scenarios`; a scenario click rule with an unknown `mode`; an attack chain that does not have exactly one step with id `click` and exactly one with `final: true`; duplicate step ids; a `preventedBy` entry that is not a real `ControlId`.
+    - It returns `{ ok: false }` with an error naming the problem for: not JSON; JSON that is not an object; `schemaVersion` not equal to 1; missing `email`; a fact whose `provenance` is not `sourced` or `reconstructed`; a `sourced` fact with no `source`; an auth value outside `pass`/`fail`/`none`; `groundTruth` outside `malicious`/`suspicious`/`benign`; a top-level `date` that does not match `/^d{4}-d{2}-d{2}$/` (calendar validity is not checked); a non-finite number (test it with `1e999` in the JSON text); empty `scenarios`; a scenario click rule with an unknown `mode`; an attack chain that does not have exactly one step with id `click` and exactly one with `final: true`; duplicate step ids; a `preventedBy` entry that is not a real `ControlId`. Derive the allowed control ids at runtime from `Object.keys(CONTROL_LABEL)` (exported from `src/domain/replay.ts`, covers all six). Do not hardcode the list, and do not use `CONTAINMENT_CONTROLS`, which lacks `userWarned`. Group the error cases into one table-driven test to keep this item S.
     - Input `null`, `[]`, `42`, `"x"` and an object with a `__proto__` key return `{ ok: false }` or a clean result, and never throw.
     - Extra unknown keys are absent from the parsed result.
     - `src/domain/caseIO.ts` imports no React, DOM or Node module (check with grep).
-  - **Checks:** `npx vitest run tests/unit/caseIO.test.ts`; `npm test`; `npm run typecheck`; `npm run e2e`; `grep -nE "from 'react|document\.|window\.|node:" src/domain/caseIO.ts` prints nothing.
+  - **Checks:** `npx vitest run tests/unit/caseIO.test.ts`; `npm test`; `npm run typecheck`; `npm run e2e`; `grep -nE "from 'react|document\.|window\.|node:" src/domain/caseIO.ts` prints nothing (so the words `window.` and `document.` must not appear in comments in domain files either).
 
 - [ ] **R1b (M): red-team variant contract and guardrails (pure domain code)**
   - **Depends on:** R1a.

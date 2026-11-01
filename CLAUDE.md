@@ -6,10 +6,10 @@ PhishFlow is a local-only React + React Flow phishing playbook builder. It repla
 
 1. Read `CLAUDE.md`, `ROADMAP.md`, `PRODUCT.md` and `DESIGN.md`.
 2. Take the top unchecked item in "Up next" in `ROADMAP.md`. Only that one.
-3. Build it. Touch only the files in its "Files to touch" list. Never touch its "Files NOT to touch" list.
+3. Build it. Touch only the files in its "Files to touch" list. Never touch its "Files NOT to touch" list. "Touch" means modify: reading and importing exports from any file is always allowed.
 4. Run its check commands, plus the checks below.
 5. Stop. Never start the next item. Report: files changed, test and typecheck results, screenshot paths, the `/impeccable audit` result for UI items, and open doubts.
-6. Wait for the owner. Approved: tick the box, add one Changelog line (date, ID, summary, commit hash), commit locally. Rejected: fix, then report again.
+6. Wait for the owner. Approved: commit the item locally, then make a second tiny commit, `docs: changelog <ID>`, that ticks the box and adds the Changelog line (date, ID, summary) with the first commit's hash. A commit cannot contain its own hash. Rejected: fix, then report again.
 
 If an item needs a file that is not on its list, stop and ask. Do not widen the list yourself. If an item is bigger than it looks, stop and ask for it to be split.
 
@@ -19,7 +19,7 @@ Run all of these from `D:\X School\Y2T1\AI proj` and report the real output, wit
 
 - `npm test`
 - `npm run typecheck`
-- `npm run e2e`
+- `npm run e2e` (Playwright starts and stops the Vite dev server itself, via `webServer` in `playwright.config.ts`. It never starts the bridge on port 8787.)
 - UI items only: `/impeccable audit`, plus Playwright screenshots at 1440x900.
 
 Never report done while any of them fails. If a failure was there before you started, say so.
@@ -57,7 +57,7 @@ Never report done while any of them fails. If a failure was there before you sta
 
 ## Libraries and dependencies
 
-- **Use context7** (`resolve-library-id`, then `query-docs`) for React Flow (`@xyflow/react`), shadcn/ui, Tailwind v4, zustand, Vitest and Playwright APIs. Do not rely on memory for these.
+- **Use context7** (`resolve-library-id`, then `query-docs`) for React Flow (`@xyflow/react`), shadcn/ui, Tailwind v4, zustand, Vitest and Playwright APIs you are unsure of or that may have changed. It is not needed for routine Vitest `describe`/`it`/`expect`.
 - **Dependency pinning:** add a package only if the item says so. Install the newest version published at least 14 days before the install date (check with `npm view <pkg> time --json`) and write it to `package.json` as an exact version, with no `^` or `~`. Commit `package-lock.json`.
 - Do not use the `taste-skill` or `hallmark` skills. For UI work use `/impeccable` and `frontend-design`.
 
