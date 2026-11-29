@@ -47,7 +47,9 @@ describe('simulate', () => {
     expect(r.outcome.stoppedAtStepId).toBe('attackerLogin')
     expect(r.outcome.reason).toContain('Attacker logs in')
     expect(st(r, 'contain')).toBe('caught')
-    expect(st(r, 'verdict')).toBe('too-late')
+    // Fix 1: the report-button verdict warns nobody, so it is a correct verdict; the late warning is User notification's.
+    expect(st(r, 'verdict')).toBe('caught')
+    expect(st(r, 'notify')).toBe('too-late')
     expect(r.nodeResults.contain.endMin).toBe(102)
     expect(tOf(r, 'click')).toBe(10)
   })
@@ -132,7 +134,8 @@ describe('simulate', () => {
   it('timeline defence events carry final statuses (I3)', () => {
     const r = run(improved, 'assume-breach')
     const status = (id: string) => r.events.find((e) => e.nodeId === id)!.status
-    expect(status('verdict')).toBe('too-late')
+    // Fix 1: the verdict warns nobody by itself (report button), so it is a correct verdict, not a late warning.
+    expect(status('verdict')).toBe('caught')
     expect(status('contain')).toBe('caught')
     expect(status('notify')).toBe('too-late')
     for (const e of r.events) if (e.nodeId) expect(e.status).toBe(r.nodeResults[e.nodeId].status)
@@ -161,5 +164,72 @@ describe('simulate', () => {
   it('decision node note names the route taken (M3)', () => {
     const r = run(improved, 'assume-breach')
     expect(r.nodeResults.decision.note).toBe('Routed: malicious')
+  })
+})
+
+describe('a verdict is not a warning until a reply reaches the user', () => {
+  const notifyCfg = (p: Playbook, cfg: Record<string, boolean>) => {
+    const n = p.nodes.find((x) => x.id === 'notify')!
+    n.config = { ...n.config, ...cfg }
+    return p
+  }
+  const withFixedClick = (atMin: number) => {
+    const cf = structuredClone(c)
+    cf.scenarios.push({ id: 'fixed', label: 'x', reportedAtMin: 40, click: { mode: 'fixed', atMin } })
+    return cf
+  }
+
+  it('shipped playbooks keep their outcomes in both scenarios', () => {
+    for (const s of ['historical', 'assume-breach']) {
+      expect(run(actual, s).outcome.kind).toBe('breach')
+      expect(run(improved, s).outcome.kind).toBe('stopped')
+    }
+  })
+  it('2016 forward-to-IT: the historical all-clear reply is emailed back at T+60 and the click follows at T+65', () => {
+    const r = run(actual, 'historical')
+    expect(r.replies).toEqual([{ tMin: 60, kind: 'all-clear', nodeId: 'verdict' }])
+    expect(tOf(r, 'click')).toBe(65)
+    expect(r.outcome.kind).toBe('breach')
+  })
+  it('forward-to-IT with a non-benign verdict emails a warning back when the verdict finishes', () => {
+    const cf = structuredClone(c)
+    cf.recordedHumanError = null
+    const r = simulate(clone(actual), cf, 'historical', ai) as ReplayResult
+    expect(r.replies).toEqual([{ tMin: 60, kind: 'warning', nodeId: 'verdict' }])
+    expect(r.nodeResults.verdict.controls).toEqual(['userWarned'])
+    expect(r.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'click' })
+    expect(tOf(r, 'click')).toBe(60)
+  })
+  it('report button: the analyst verdict at T+87 warns nobody; User notification delivers the warning at T+107', () => {
+    const r = run(improved, 'historical')
+    expect(r.nodeResults.verdict.endMin).toBe(87)
+    expect(r.nodeResults.verdict.controls).toEqual([])
+    expect(r.replies).toEqual([{ tMin: 107, kind: 'warning', nodeId: 'notify' }])
+    expect(r.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'click' })
+    expect(tOf(r, 'click')).toBe(107)
+    expect(r.outcome.reason).toBe('Stopped at User clicks link: a warning reached the user (T+107)')
+  })
+  it('delayed warning: a click at T+100 happens although the verdict was malicious at T+87', () => {
+    const r = simulate(clone(improved), withFixedClick(100), 'fixed', ai) as ReplayResult
+    expect(r.nodeResults.verdict.verdict).toBe('malicious')
+    const click = r.events.find((e) => e.stepId === 'click')!
+    expect(click).toMatchObject({ tMin: 100, status: 'happened' })
+    expect(r.nodeResults.notify.status).toBe('too-late')
+    // Containment's Domain blocked at T+102 still stops the credential entry at T+102.
+    expect(r.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'credentialsEntered' })
+  })
+  it('notification switched off: no reply ever comes, the user clicks at walk end + 5 and Domain blocked stops it', () => {
+    const r = run(notifyCfg(clone(improved), { notifyReporter: false, orgWideWarning: false }), 'historical')
+    expect(r.replies).toEqual([])
+    expect(r.nodeResults.notify.controls).toEqual([])
+    expect(tOf(r, 'click')).toBe(112)
+    expect(r.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'click' })
+    expect(r.outcome.reason).toMatch(/Domain blocked/)
+    expect(r.outcome.reason).not.toMatch(/User warned/)
+  })
+  it('org-wide warning alone still warns the user', () => {
+    const r = run(notifyCfg(clone(improved), { notifyReporter: false, orgWideWarning: true }), 'historical')
+    expect(r.replies).toEqual([{ tMin: 107, kind: 'warning', nodeId: 'notify' }])
+    expect(r.nodeResults.notify.controls).toEqual(['userWarned'])
   })
 })

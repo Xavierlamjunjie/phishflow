@@ -30,17 +30,18 @@ describe('I6: improved playbook, historical (the click waits on the verdict, whi
     expect(F.stepTime('click')).toBeNull()
     const s = strip(R, 'historical', 50)
     expect(s).toContain('User click · waiting on verdict')
-    // T+87 is when the verdict will reach the user and the click will be prevented: never shown early.
-    expect(s).not.toContain('T+87')
+    // T+107 is when the warning will reach the user and the click will be prevented: never shown early.
+    expect(s).not.toContain('T+107')
     expect(s).not.toMatch(/in \d+ min/)
   })
   it('the containment inspector does not count down to the click either', () => {
     const html = renderToStaticMarkup(<Inspector playbook={improved as unknown as Playbook} caseFile={CASE} selectedNodeId="contain"
       output={R} clock={50} complete={false} scenarioId="historical" />)
-    expect(text(html)).not.toContain('T+87')
+    expect(text(html)).not.toContain('T+107')
   })
-  it('once the verdict has reached the user the chain is over: no next attack', () => {
-    expect(replayFacts(CASE, R, 87, false, 'historical').nextStep()).toBeNull()
+  it('the verdict at T+87 reaches nobody (Fix 1): the click still waits; once the warning arrives at T+107 the chain is over', () => {
+    expect(replayFacts(CASE, R, 87, false, 'historical').nextStep()).toMatchObject({ step: { id: 'click' }, at: null, waiting: 'verdict' })
+    expect(replayFacts(CASE, R, 107, false, 'historical').nextStep()).toBeNull()
   })
 })
 

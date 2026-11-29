@@ -52,8 +52,9 @@ export function configFields(n: PlaybookNode): ConfigField[] {
 /** Controls a node's config would apply when it finishes (config view, before any replay). */
 export function configControls(n: PlaybookNode): ControlId[] {
   if (n.kind === 'containment') return CONTAINMENT_CONTROLS.filter(([k]) => n.config[k] === true).map(([, id]) => id)
-  // The engine warns the user from this step after a Malicious or Suspicious verdict, whatever the switches say.
-  if (n.kind === 'userNotification') return ['userWarned']
+  // After a Malicious or Suspicious verdict this step warns the user through the reporter notice or the org-wide
+  // warning; with both off it warns nobody (Fix 1).
+  if (n.kind === 'userNotification') return n.config.notifyReporter === true || n.config.orgWideWarning === true ? ['userWarned'] : []
   return []
 }
 

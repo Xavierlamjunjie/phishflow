@@ -79,9 +79,11 @@ describe.each([true, false])('C1 reveal rule in the inspector (editable=%s), imp
     expect(text).not.toMatch(APPLIED)
     expect(text).not.toMatch(/Live since/)
     expect(text).not.toMatch(/before these controls/)
-    // The verdict has finished by now: its too-late explanation and evidence are revealed.
+    // The verdict has finished by now: its result and evidence are revealed. It is a correct verdict that reached
+    // nobody by itself (Fix 1), so it is Caught and never claims to have reached the user.
     const v = render('verdict', 101, editable).text
-    expect(v).toMatch(/reached the user at T\+87/)
+    expect(v).toMatch(/Caught Malicious/)
+    expect(v).not.toMatch(/reached the user/)
     expect(v).toMatch(/\b7 items\b/)
   })
 

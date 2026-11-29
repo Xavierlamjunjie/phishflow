@@ -43,6 +43,35 @@ describe('evaluators', () => {
     expect(none.note).toBe('No verdict to pass on')
   })
 
+  it('userNotification honours its switches: reporter notice, org-wide warning, or nothing', () => {
+    const node = (cfg: Record<string, boolean>) => ({ ...byKind('userNotification'), config: cfg })
+    const both = EVALUATORS.userNotification(node({ notifyReporter: true, orgWideWarning: false }), ctx({ verdict: 'malicious' }))
+    expect(both).toMatchObject({ controls: ['userWarned'], reply: 'warning' })
+    const org = EVALUATORS.userNotification(node({ notifyReporter: false, orgWideWarning: true }), ctx({ verdict: 'suspicious' }))
+    expect(org).toMatchObject({ controls: ['userWarned'], reply: 'warning' })
+    const off = EVALUATORS.userNotification(node({ notifyReporter: false, orgWideWarning: false }), ctx({ verdict: 'malicious' }))
+    expect(off.controls).toEqual([])
+    expect(off.reply).toBeUndefined()
+    expect(off.note).toBe('Notifications off: the user is not warned')
+    const safe = EVALUATORS.userNotification(node({ notifyReporter: true, orgWideWarning: false }), ctx({ verdict: 'benign' }))
+    expect(safe).toMatchObject({ controls: [], reply: 'all-clear' })
+    const quiet = EVALUATORS.userNotification(node({ notifyReporter: false, orgWideWarning: true }), ctx({ verdict: 'benign' }))
+    expect(quiet.reply).toBeUndefined()
+  })
+
+  it('a human verdict replies to the reporter only when the report was forwarded to IT', () => {
+    const n = verdictNode({ verdictInput: 'forced-choice', twoPersonApproval: true })
+    const args = { evidence: [ev(0.6), ev(0.7)], analysesRun: 2 }
+    const button = EVALUATORS.humanVerdict(n, ctx({ ...args, intakeChannel: 'report-button' }))
+    expect(button.verdict).toBe('malicious')
+    expect(button.controls).toEqual([])
+    expect(button.reply).toBeUndefined()
+    const forwarded = EVALUATORS.humanVerdict(n, ctx({ ...args, intakeChannel: 'forward-to-it' }))
+    expect(forwarded).toMatchObject({ controls: ['userWarned'], reply: 'warning' })
+    const benign = EVALUATORS.humanVerdict(verdictNode({ verdictInput: 'free-text' }), ctx({ intakeChannel: 'forward-to-it' }))
+    expect(benign).toMatchObject({ verdict: 'benign', controls: [], reply: 'all-clear' })
+  })
+
   it('ai triage applies the threshold (I6)', () => {
     const node = byKind('aiTriage')
     const a = { ...ai, label: 'phishing' as const, score: 0.6 }
@@ -55,6 +84,31 @@ describe('evaluators', () => {
     expect(ok.note).not.toContain('below threshold')
     const dflt = EVALUATORS.aiTriage({ ...node, config: {} }, ctx({ ai: a }))
     expect(dflt.evidence[0].weight).toBe(0)
+  })
+
+  it('ai triage keeps its label, the thresholded weight and the agreement with the case apart (Fix 2)', () => {
+    const node = { ...byKind('aiTriage'), config: { threshold: 0.7 } }
+    const low = EVALUATORS.aiTriage(node, ctx({ ai: { ...ai, label: 'phishing', score: 0.6 } }))
+    // Below the threshold: the label still says phishing, the evidence counts for nothing, and it agrees with the case.
+    expect(low.aiReading).toEqual({ label: 'phishing', score: 0.6, threshold: 0.7, counted: false, weight: 0,
+      groundTruth: 'malicious', agreement: 'agrees' })
+    expect(low.status).toBe('caught')
+    const high = EVALUATORS.aiTriage(node, ctx({ ai: { ...ai, label: 'phishing', score: 0.9 } }))
+    expect(high.aiReading).toMatchObject({ counted: true, weight: 0.9, agreement: 'agrees' })
+  })
+
+  it('ai triage on a benign email: a phishing label is a false positive, never Caught (Fix 2)', () => {
+    const benignCase = { ...caseFile, groundTruth: 'benign' as const }
+    const node = { ...byKind('aiTriage'), config: { threshold: 0.7 } }
+    const fp = EVALUATORS.aiTriage(node, ctx({ caseFile: benignCase, ai: { ...ai, label: 'phishing', score: 0.9 } }))
+    expect(fp.status).toBe('missed')
+    expect(fp.aiReading).toMatchObject({ counted: true, weight: 0.9, groundTruth: 'benign', agreement: 'false-positive' })
+    const ok = EVALUATORS.aiTriage(node, ctx({ caseFile: benignCase, ai: { ...ai, label: 'benign', score: 0.9 } }))
+    expect(ok.status).toBe('neutral')
+    expect(ok.aiReading).toMatchObject({ agreement: 'agrees', weight: 0 })
+    const fn = EVALUATORS.aiTriage(node, ctx({ ai: { ...ai, label: 'benign', score: 0.9 } }))
+    expect(fn.status).toBe('missed')
+    expect(fn.aiReading?.agreement).toBe('false-negative')
   })
 
   it('verdict note says why the recorded error applies (M4)', () => {
@@ -88,7 +142,8 @@ describe('evaluators', () => {
     const out = EVALUATORS.humanVerdict(verdictNode({ verdictInput: 'forced-choice', twoPersonApproval: true }),
       ctx({ evidence: [ev(0.6), ev(0.7)], analysesRun: 2 }))
     expect(out.verdict).toBe('malicious')
-    expect(out.controls).toEqual(['userWarned'])
+    // No intake channel in this context, so the verdict reaches nobody by itself (Fix 1).
+    expect(out.controls).toEqual([])
     expect(out.status).toBe('caught')
   })
 

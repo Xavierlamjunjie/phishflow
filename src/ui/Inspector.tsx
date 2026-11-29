@@ -10,7 +10,7 @@ import { Switch } from '@/ui/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/ui/select'
 import { replayEnd, type ReplayOutput, type ReplayResult } from '@/domain/replay'
 import { NODE_TYPES } from '@/domain/nodeTypes'
-import { effectiveDuration } from '@/domain/evaluators'
+import { effectiveDuration, type AiReading } from '@/domain/evaluators'
 import { combineEvidence } from '@/domain/evidence'
 import type { AttackStep, CaseFile, Playbook, PlaybookNode } from '@/domain/types'
 import { Glyph, KIND_ICON, PHASE, STATUS, bandLabel, cap, nodeCodes, t, tagKey, verdictMode } from '@/ui/vocab'
@@ -670,6 +670,32 @@ function AnalysisConfig({ c }: { c: Ctx }) {
   )
 }
 
+/**
+ * AI triage's result as three separate facts (Fix 2): what the AI said, whether it counted as evidence at this node's
+ * threshold, and whether it agreed with this case. One case says nothing about the AI's accuracy, and the panel says so.
+ */
+function AiReadingFacts({ a }: { a: AiReading }) {
+  const agree = a.agreement === 'agrees' ? <>Agrees with the case ({a.groundTruth})</>
+    : a.agreement === 'false-positive' ? <>False positive: the case is {a.groundTruth}</>
+    : <>False negative: the case is {a.groundTruth}</>
+  const term = `${bandLabel} pt-px text-ink-3`
+  return (
+    <div data-testid="ai-reading" className="flex flex-col gap-1.5">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+        <dt className={term}>Label</dt>
+        <dd className="text-ink">AI said <span className="font-mono">{a.label} {a.score.toFixed(2)}</span></dd>
+        <dt className={term}>Evidence</dt>
+        <dd className="text-ink-2">{a.counted
+          ? <>Counted at weight <span className="font-mono">{a.weight.toFixed(2)}</span> (threshold <span className="font-mono">{a.threshold.toFixed(2)}</span>)</>
+          : <>Not counted: below the <span className="font-mono">{a.threshold.toFixed(2)}</span> threshold, weight <span className="font-mono">0</span></>}</dd>
+        <dt className={term}>Case</dt>
+        <dd className="text-ink-2">{agree}</dd>
+      </dl>
+      <p className="text-xs text-ink-3">One case, one reading: not a measure of the AI's accuracy.</p>
+    </div>
+  )
+}
+
 /** Analysis nodes (and Decision, Lessons learned): evidence first, then checks, then result and timing. */
 function AnalysisInspector({ c }: { c: Ctx }) {
   const { n, facts: F } = c
@@ -694,7 +720,10 @@ function AnalysisInspector({ c }: { c: Ctx }) {
       </Section>
       <AnalysisConfig c={c} />
       <Section title="Result and timing" right={<StepTimes look={look} start={r.startMin} end={r.endMin} dur={effectiveDuration(n)} />}>
-        <LookChip look={look} end={r.endMin} />
+        <div className="flex flex-col gap-2">
+          <LookChip look={look} end={r.endMin} />
+          {resolved(look) && r.aiReading && <AiReadingFacts a={r.aiReading} />}
+        </div>
       </Section>
       {c.edit && <StepSettings n={n} edit={c.edit} />}
       <ProvenanceNote caseFile={c.caseFile} />

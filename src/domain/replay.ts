@@ -1,17 +1,23 @@
-import { EVALUATORS, countsAsAnalysis, effectiveDuration, type EvalContext } from './evaluators'
+import { EVALUATORS, countsAsAnalysis, effectiveDuration, type AiReading, type EvalContext, type Reply } from './evaluators'
 import { findEntry, validatePlaybook, type GraphIssue } from './graph'
 import type {
   CaseFile, ControlId, Evidence, NodeStatus, Playbook, TriageResult, Verdict,
 } from './types'
 
 export interface NodeResult { status: NodeStatus; startMin: number | null; endMin: number | null; note: string;
-  evidence: Evidence[]; controls: ControlId[]; verdict?: Verdict }
+  evidence: Evidence[]; controls: ControlId[]; verdict?: Verdict;
+  /** AI triage only: the label, the thresholded weight and the agreement with the case, kept apart (Fix 2). */
+  aiReading?: AiReading }
 export interface TimelineEvent { tMin: number; side: 'attack' | 'defence'; text: string;
   status: NodeStatus | 'happened' | 'prevented'; nodeId?: string; stepId?: string; attackId?: string }
+/** A message that reached the user: when, what it said, and which step sent it. */
+export interface DeliveredReply { tMin: number; kind: Reply; nodeId: string }
 export interface ReplayResult { ok: true;
   outcome: { kind: 'breach' | 'stopped'; reason: string; stoppedAtStepId: string | null };
   nodeResults: Record<string, NodeResult>; path: Array<{ nodeId: string; viaEdgeId: string | null }>;
-  events: TimelineEvent[]; warnings: GraphIssue[] }
+  events: TimelineEvent[]; warnings: GraphIssue[];
+  /** Replies delivered to the user, in case-time order. The analyst's verdict alone is not one. */
+  replies: DeliveredReply[] }
 export type ReplayOutput = ReplayResult | { ok: false; issues: GraphIssue[] }
 
 /** The case time a replay completes at: its last engine event (0 for no events or no result). */
@@ -51,14 +57,13 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
   const controlTimes: Partial<Record<ControlId, number>> = {}
   const nodeById = new Map(p.nodes.map((n) => [n.id, n]))
   let walkEnd = 0
-  let firstBenign: number | null = null
-  let firstNonBenign: number | null = null
+  const replies: DeliveredReply[] = []
 
   // 2. Defence walk
   if (scenario.reportedAtMin === null) {
     for (const n of p.nodes) nodeResults[n.id].note = 'Never reported'
   } else {
-    const ctx: EvalContext = { caseFile: c, evidence: [], verdict: null, ai, analysesRun: 0 }
+    const ctx: EvalContext = { caseFile: c, evidence: [], verdict: null, ai, analysesRun: 0, intakeChannel: null }
     let t = scenario.reportedAtMin
     walkEnd = t
     const visited = new Set<string>()
@@ -67,6 +72,7 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       visited.add(id)
       const node = nodeById.get(id)!
       const startMin = t
+      if (node.kind === 'reportIntake' && typeof node.config.channel === 'string') ctx.intakeChannel = node.config.channel
       const res = EVALUATORS[node.kind](node, ctx)
       const endMin = t + effectiveDuration(node)
       t = endMin
@@ -74,15 +80,10 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       if (countsAsAnalysis(node)) ctx.analysesRun++
       ctx.evidence.push(...res.evidence)
       for (const k of res.controls) controlTimes[k] = Math.min(controlTimes[k] ?? Infinity, endMin)
-      if (res.verdict) {
-        ctx.verdict = res.verdict
-        if (node.kind === 'humanVerdict') {
-          if (res.verdict === 'benign') firstBenign ??= endMin
-          else firstNonBenign ??= endMin
-        }
-      }
+      if (res.verdict) ctx.verdict = res.verdict
+      if (res.reply) replies.push({ tMin: endMin, kind: res.reply, nodeId: id })
       nodeResults[id] = { status: res.status, startMin, endMin, note: res.note, evidence: res.evidence,
-        controls: res.controls, verdict: res.verdict }
+        controls: res.controls, verdict: res.verdict, ...(res.aiReading ? { aiReading: res.aiReading } : {}) }
       path.push({ nodeId: id, viaEdgeId: via })
       const out = p.edges.filter((e) => e.source === id)
       if (node.kind === 'decision') {
@@ -103,12 +104,16 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
   // 3. Attack timeline
   const chain = c.attackChain
   const clickIdx = chain.findIndex((s) => s.id === 'click')
+  // A user who waits on the reply (onBenignVerdict) acts on the first one that reaches them: an all-clear leads to
+  // the click, a warning means they never click. No reply at all: they click once the defence walk is over.
+  replies.sort((a, b) => a.tMin - b.tMin)
+  const firstReply = replies[0] as DeliveredReply | undefined
   let clickTime: number | null
   let neverClickTime = 0
   if (scenario.click.mode === 'fixed') clickTime = scenario.click.atMin
-  else if (firstBenign !== null) clickTime = (firstBenign as number) + scenario.click.delayMin
-  else if (firstNonBenign !== null) { clickTime = null; neverClickTime = firstNonBenign as number }
-  else clickTime = walkEnd + scenario.click.delayMin   // no verdict ever reached the user: clicks unwarned
+  else if (firstReply?.kind === 'all-clear') clickTime = firstReply.tMin + scenario.click.delayMin
+  else if (firstReply?.kind === 'warning') { clickTime = null; neverClickTime = firstReply.tMin }
+  else clickTime = walkEnd + scenario.click.delayMin   // no reply ever reached the user: clicks unwarned
 
   const happened: Array<{ stepId: string; t: number }> = []
   let prevented: Prevented | null = null
@@ -116,7 +121,7 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
     const s = chain[i]
     if (i >= clickIdx && clickTime === null) {
       events.push({ tMin: neverClickTime, side: 'attack', status: 'prevented', stepId: s.id, attackId: s.attackId,
-        text: `${s.label}: never happens, no benign verdict reached the user` })
+        text: `${s.label}: never happens, a warning reached the user` })
       prevented = { stepId: s.id, t: neverClickTime, neverClicked: true,
         controls: s.preventedBy.filter((k) => (controlTimes[k] ?? Infinity) <= neverClickTime) }
       break
@@ -142,7 +147,7 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
   } else {
     const label = chain.find((x) => x.id === pv.stepId)!.label
     const reason = pv.neverClicked
-      ? `Stopped at ${label}: no benign verdict reached the user (T+${pv.t})`
+      ? `Stopped at ${label}: a warning reached the user (T+${pv.t})`
       : `Stopped at ${label}: ${labels(pv.controls)} ${Math.min(...pv.controls.map((k) => controlTimes[k]!)) < pv.t ? 'before' : 'by'} T+${pv.t}`
     outcome = { kind: 'stopped', stoppedAtStepId: pv.stepId, reason }
   }
@@ -162,5 +167,5 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
 
   // 6. Sort: defence before attack at equal times (sort is stable)
   events.sort((a, b) => a.tMin - b.tMin || (a.side === b.side ? 0 : a.side === 'defence' ? -1 : 1))
-  return { ok: true, outcome, nodeResults, path, events, warnings }
+  return { ok: true, outcome, nodeResults, path, events, warnings, replies }
 }

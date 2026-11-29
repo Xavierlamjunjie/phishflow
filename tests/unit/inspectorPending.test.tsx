@@ -55,11 +55,13 @@ describe('pending outcome wording is the same whatever the outcome', () => {
     expect(pendingSeen).toBeGreaterThan(0)
   })
 
-  it('improved / historical: Containment pending at T+102 (it ends neutral) still gets the sentence', () => {
+  it('improved / historical: Containment pending at T+102, while the click still waits on the reply (T+107), names no time', () => {
     const pb = PLAYBOOKS.improved
     const R = run(pb, 'historical')
     const timing = section(text(pb, R, 'historical', 'contain', 102), 'Timing and outcome')
-    expect(timing).toMatch(/The outcome is decided when the replay completes\. It is not credited before then\./)
+    // Fix 1: the warning reaches the user only at T+107, so at T+102 the click's time is still unknown.
+    expect(timing).toMatch(/The outcome is decided when the link click is made; its time waits on the verdict\. It is not credited before then\./)
+    expect(timing).not.toContain('T+107')
   })
 
   it('improved / assume breach: Containment pending at T+105 names the login attempt it races', () => {

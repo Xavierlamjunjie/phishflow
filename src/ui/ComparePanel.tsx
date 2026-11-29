@@ -1,5 +1,5 @@
-// Compare mode: both shipped playbooks raced on the current case and scenario with the same resolved AI triage,
-// side by side in the inspector's column (so it never covers a node). "Open on canvas" replaces the playbook as
+// Compare mode: both shipped playbooks raced on the current case and scenario with the same resolved AI triage
+// (used only by a playbook that has an AI triage step, and each entry says whether its run used it), side by side in the inspector's column (so it never covers a node). "Open on canvas" replaces the playbook as
 // one undoable edit.
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -27,6 +27,14 @@ export function compareShipped(caseFile: CaseFile, scenarioId: string, ai: Triag
   })
 }
 
+/** Whether the AI took part in a run: the playbook has no AI triage step, has one the replay never reached, or ran it. */
+export type AiUse = 'absent' | 'not-reached' | 'ran'
+export function aiUse({ playbook, result }: CompareEntry): AiUse {
+  const ids = playbook.nodes.filter((n) => n.kind === 'aiTriage').map((n) => n.id)
+  if (ids.length === 0) return 'absent'
+  return ids.some((id) => result && result.nodeResults[id]?.status !== 'not-reached') ? 'ran' : 'not-reached'
+}
+
 /** The attack step a run stopped at, or the last one that happened on a breach, with its case time. */
 function decidingStep(caseFile: CaseFile, r: ReplayResult) {
   const attack = r.events.filter((e) => e.side === 'attack')
@@ -51,6 +59,7 @@ function Entry({ caseFile, entry, ai, onCanvas, onOpen }: { caseFile: CaseFile; 
   const css = stopped ? 'caught' : 'missed'
   const I = stopped ? ShieldCheck : ShieldX
   const d = decidingStep(caseFile, r)
+  const use = aiUse(entry)
   const counts = COUNTED.map((st) => ({ st, n: Object.values(r.nodeResults).filter((x) => x.status === st).length })).filter((c) => c.n > 0)
   return (
     <section data-testid="compare-entry" aria-label={playbook.name} className="flex flex-col gap-2 border-b border-line px-4 py-3">
@@ -74,8 +83,10 @@ function Entry({ caseFile, entry, ai, onCanvas, onOpen }: { caseFile: CaseFile; 
             <span className="font-mono text-2xs whitespace-nowrap text-ink-2">{d.step.attackId} · {t(d.at)}</span>
           </dd>
           <dt className={`${bandLabel} pt-px text-ink-3`}>AI</dt>
-          <dd data-testid="compare-ai" className="text-ink-2">
-            {providerName(ai)}{ai.model ? <> · <span className="font-mono text-2xs">{ai.model}</span></> : null} · <span className="font-mono text-2xs">{ai.label} {ai.score.toFixed(2)}</span>
+          <dd data-testid="compare-ai" data-ai-use={use} className={use === 'ran' ? 'text-ink-2' : 'text-ink-3'}>
+            {use === 'absent' ? 'Not in this playbook'
+              : use === 'not-reached' ? 'Not reached in this run'
+              : <>{providerName(ai)}{ai.model ? <> · <span className="font-mono text-2xs">{ai.model}</span></> : null} · <span className="font-mono text-2xs">{ai.label} {ai.score.toFixed(2)}</span></>}
           </dd>
           <dt className={`${bandLabel} pt-px text-ink-3`}>Steps</dt>
           <dd className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -138,8 +149,8 @@ export function ComparePanel() {
           <Button size="icon-sm" variant="ghost" className="ml-auto text-ink-2" aria-label="Close compare" title="Close compare" onClick={toggleCompare}><X /></Button>
         </div>
         <p className="text-xs text-ink-3">
-          Same case, scenario and AI for both: {scenario ? scenarioShort(scenario.id, scenario.label) : scenarioId}
-          {ai && <> · {providerName(ai)}{ai.model ? <> · <span className="font-mono">{ai.model}</span></> : null}</>}
+          Same case and scenario for both: {scenario ? scenarioShort(scenario.id, scenario.label) : scenarioId}
+          {ai && <> · AI {providerName(ai)}{ai.model ? <> · <span className="font-mono">{ai.model}</span></> : null}, only where a playbook runs AI triage</>}
         </p>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">

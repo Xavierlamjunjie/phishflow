@@ -3,10 +3,13 @@ import type {
   CaseFile, ControlId, Evidence, Fact, NodeKind, PlaybookNode, Provenance, TriageResult, Verdict,
 } from './types'
 
+/** intakeChannel: the Report intake channel the token passed, if any ('forward-to-it' means IT answers the reporter). */
 export interface EvalContext { caseFile: CaseFile; evidence: Evidence[]; verdict: Verdict | null; ai: TriageResult;
-  analysesRun: number }
+  analysesRun: number; intakeChannel?: string | null }
+/** What reaches the user when this step finishes: a warning, an all-clear, or (undefined) nothing. */
+export type Reply = 'warning' | 'all-clear'
 export interface EvalOutput { status: 'caught' | 'neutral' | 'missed'; evidence: Evidence[]; controls: ControlId[];
-  verdict?: Verdict; note: string }
+  verdict?: Verdict; note: string; reply?: Reply; aiReading?: AiReading }
 
 export function effectiveDuration(node: PlaybookNode): number {
   return node.kind === 'humanVerdict' && node.config.twoPersonApproval === true
@@ -56,19 +59,35 @@ function urlAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   return analysis(evidence, 'No URL problems found')
 }
 
+/**
+ * What one AI triage run said, kept as three separate facts: the label and score the AI gave, whether that counted as
+ * evidence (only at or above the node's threshold), and whether the label agreed with this case's ground truth.
+ * It describes one case only; it is not a measure of the AI's accuracy.
+ */
+export interface AiReading { label: TriageResult['label']; score: number; threshold: number; counted: boolean;
+  weight: number; groundTruth: Verdict; agreement: 'agrees' | 'false-positive' | 'false-negative' }
+
+export function readAiTriage(node: PlaybookNode, ai: TriageResult, groundTruth: Verdict): AiReading {
+  const threshold = typeof node.config.threshold === 'number' ? node.config.threshold : 0.7
+  const counted = ai.score >= threshold
+  const raw = ai.label === 'phishing' ? ai.score : ai.label === 'suspicious' ? ai.score * 0.5 : 0
+  const flagged = ai.label !== 'benign'
+  const agreement = flagged === (groundTruth !== 'benign') ? 'agrees' : flagged ? 'false-positive' : 'false-negative'
+  return { label: ai.label, score: ai.score, threshold, counted, weight: counted ? raw : 0, groundTruth, agreement }
+}
+
 function aiTriage(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   const { ai } = ctx
-  const threshold = typeof node.config.threshold === 'number' ? node.config.threshold : 0.7
-  const below = ai.score < threshold
-  const raw = ai.label === 'phishing' ? ai.score : ai.label === 'suspicious' ? ai.score * 0.5 : 0
-  const weight = below ? 0 : raw
+  const reading = readAiTriage(node, ai, ctx.caseFile.groundTruth)
   const provider = ai.provider === 'claude-code' ? `Claude Code (${ai.model ?? 'unknown'})`
     : ai.provider === 'heuristic' ? 'Heuristic' : 'Cached'
-  const note = `${provider} ${ai.score.toFixed(2)}${below ? ` (below threshold ${threshold})` : ''}`
-  const evidence: Evidence[] = [{ nodeId: node.id, text: `AI triage: ${ai.label} (${note})`, weight,
+  const note = `${provider} ${ai.score.toFixed(2)}${reading.counted ? '' : ` (below threshold ${reading.threshold})`}`
+  const evidence: Evidence[] = [{ nodeId: node.id, text: `AI triage: ${ai.label} (${note})`, weight: reading.weight,
     provenance: 'reconstructed' }]
-  const missed = ai.label === 'benign' && ctx.caseFile.groundTruth === 'malicious'
-  return out({ status: ai.label !== 'benign' ? 'caught' : missed ? 'missed' : 'neutral', evidence, note })
+  // Status follows agreement with the case, like the human verdict: a wrong label (either way) is Missed, a correct
+  // phishing or suspicious label is Caught, and a correct benign label is Neutral.
+  const status = reading.agreement !== 'agrees' ? 'missed' : ai.label !== 'benign' ? 'caught' : 'neutral'
+  return out({ status, evidence, note, aiReading: reading })
 }
 
 function humanVerdict(node: PlaybookNode, ctx: EvalContext): EvalOutput {
@@ -89,8 +108,12 @@ function humanVerdict(node: PlaybookNode, ctx: EvalContext): EvalOutput {
     note = `Verdict follows evidence (strength ${strength.toFixed(2)})`
   }
   const correct = verdict === groundTruth || (verdict === 'suspicious' && groundTruth === 'malicious')
-  return out({ status: correct ? 'caught' : 'missed', verdict, note,
-    controls: verdict !== 'benign' ? ['userWarned'] : [] })
+  // The verdict is the analyst's decision. It reaches the user only when the report was forwarded to IT, who answer
+  // the reporter directly (the 2016 reply). From a report button, only a User notification step tells the user.
+  const replies = ctx.intakeChannel === 'forward-to-it'
+  const reply: Reply | undefined = replies ? (verdict === 'benign' ? 'all-clear' : 'warning') : undefined
+  return out({ status: correct ? 'caught' : 'missed', verdict, note, reply,
+    controls: reply === 'warning' ? ['userWarned'] : [] })
 }
 
 /** Containment config switch -> the control it applies when the node finishes. */
@@ -112,6 +135,22 @@ export function countsAsAnalysis(node: PlaybookNode): boolean {
   return false
 }
 
+/** Warns the user (reporter notice or org-wide warning) after a Malicious or Suspicious verdict; an all-clear goes
+ * only to the reporter. With both switches off, nothing reaches the user. */
+function userNotification(node: PlaybookNode, ctx: EvalContext): EvalOutput {
+  const reporter = node.config.notifyReporter === true
+  const org = node.config.orgWideWarning === true
+  if (ctx.verdict === 'malicious' || ctx.verdict === 'suspicious') {
+    return reporter || org
+      ? out({ controls: ['userWarned'], reply: 'warning', note: 'User notified' })
+      : out({ note: 'Notifications off: the user is not warned' })
+  }
+  if (ctx.verdict === 'benign') {
+    return reporter ? out({ reply: 'all-clear', note: 'User told the email is safe' }) : out({ note: 'Reporter not told' })
+  }
+  return out({ note: 'No verdict to pass on' })
+}
+
 const passive = (note: string) => (): EvalOutput => out({ note })
 
 export const EVALUATORS: Record<NodeKind, (node: PlaybookNode, ctx: EvalContext) => EvalOutput> = {
@@ -122,11 +161,6 @@ export const EVALUATORS: Record<NodeKind, (node: PlaybookNode, ctx: EvalContext)
   humanVerdict,
   decision: passive('Routing is handled by the replay engine'),
   containment,
-  userNotification: (_node, ctx) =>
-    ctx.verdict === 'malicious' || ctx.verdict === 'suspicious'
-      ? out({ controls: ['userWarned'], note: 'User notified' })
-      : ctx.verdict === 'benign'
-        ? out({ note: 'User told the email is safe' })
-        : out({ note: 'No verdict to pass on' }),
+  userNotification,
   lessonsLearned: passive('Lessons recorded'),
 }

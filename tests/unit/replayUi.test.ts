@@ -7,7 +7,7 @@ import type { CaseFile, Playbook } from '../../src/domain/types'
 import { issueText, edgeLooker } from '../../src/ui/replayView'
 import { replayFacts, scheduleFacts } from '../../src/ui/replayFacts'
 import { timelineRows } from '../../src/ui/Timeline'
-import { compareShipped } from '../../src/ui/ComparePanel'
+import { aiUse, compareShipped } from '../../src/ui/ComparePanel'
 import { panToShow } from '../../src/ui/Canvas'
 import { buildEditorGraph } from '../../src/ui/flowGraph'
 import { nodeCodes } from '../../src/ui/vocab'
@@ -92,6 +92,19 @@ describe('compare', () => {
       expect(actual.result?.outcome.kind).toBe('breach')
       expect(better.result?.outcome.kind).toBe('stopped')
     }
+  })
+  it('says the AI ran only in the playbook that has an AI triage step that the replay reached', () => {
+    for (const sc of ['historical', 'assume-breach']) {
+      const [actual, better] = compareShipped(CASE, sc, AI)
+      expect(aiUse(actual)).toBe('absent')
+      expect(aiUse(better)).toBe('ran')
+    }
+  })
+  it('says the AI was not reached when the playbook has AI triage but the replay never got there', () => {
+    const [, better] = compareShipped(CASE, 'historical', AI)
+    const r = structuredClone(better.result!)
+    for (const n of better.playbook.nodes) if (n.kind === 'aiTriage') r.nodeResults[n.id].status = 'not-reached'
+    expect(aiUse({ playbook: better.playbook, result: r })).toBe('not-reached')
   })
 })
 

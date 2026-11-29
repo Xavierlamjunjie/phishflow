@@ -75,7 +75,7 @@ export type NextStep = { step: AttackStep; at: number; waiting?: undefined } | {
 
 /**
  * scenarioId: the scenario the result was simulated for. When its click waits on the verdict (onBenignVerdict),
- * the click and every step timed after it have no time on screen until a verdict has reached the user (R26).
+ * the click and every step timed after it have no time on screen until a reply has reached the user (R26).
  * Omitted: the click time is treated as fixed.
  */
 export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: number, complete = clock >= replayEnd(result), scenarioId?: string): ReplayFacts {
@@ -101,17 +101,16 @@ export function replayFacts(caseFile: CaseFile, result: ReplayResult, clock: num
   }
   /**
    * When the click's time becomes known on the case clock. A fixed click is known from the start. A click that
-   * waits on the verdict is known once the first human verdict reaches the user, or, if no verdict ever does,
-   * once the defence walk ends (the engine's rule, R12).
+   * waits on the verdict is known once the first reply (warning or all-clear) reaches the user, or, if none ever
+   * does, once the defence walk ends (the engine's rule, R12). The analyst's verdict alone is not a reply (Fix 1).
    */
   const chain = caseFile.attackChain
   const clickIdx = chain.findIndex((s) => s.id === 'click')
   const scenario = scenarioId ? caseFile.scenarios.find((s) => s.id === scenarioId) : undefined
   const clickKnownAt = (() => {
     if (scenario?.click.mode !== 'onBenignVerdict') return Number.NEGATIVE_INFINITY
+    if (R.replies.length) return Math.min(...R.replies.map((x) => x.tMin))
     const ends = Object.values(R.nodeResults)
-    const verdicts = ends.filter((r) => r.verdict !== undefined && r.endMin !== null).map((r) => r.endMin!)
-    if (verdicts.length) return Math.min(...verdicts)
     const walk = ends.filter((r) => r.endMin !== null).map((r) => r.endMin!)
     return walk.length ? Math.max(...walk) : 0
   })()

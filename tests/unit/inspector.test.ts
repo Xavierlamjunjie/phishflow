@@ -78,6 +78,10 @@ describe('configControls: what the config applies, before any replay', () => {
     expect(configControls(node('notify'))).toEqual(['userWarned'])
     expect(configControls(node('headers'))).toEqual([])
   })
+  it('notification with both switches off warns nobody; org-wide warning alone still warns (Fix 1)', () => {
+    expect(configControls(fresh('userNotification', { notifyReporter: false, orgWideWarning: false }))).toEqual([])
+    expect(configControls(fresh('userNotification', { notifyReporter: false, orgWideWarning: true }))).toEqual(['userWarned'])
+  })
 })
 
 describe('R22: control ids never reach the screen', () => {
@@ -103,14 +107,16 @@ describe('replayFacts: clock-gated facts (DESIGN.md reveal rule)', () => {
     expect(f.nodeLook('lessons')).toBe('waiting')
     expect(f.nextStep()).toMatchObject({ step: { id: 'attackerLogin' }, at: 120 })
   })
-  it('complete: containment caught, verdict too late for the link click', () => {
+  it('complete: containment caught, the verdict caught, User notification too late for the link click (Fix 1)', () => {
     const r = run()
     const f = replayFacts(CASE, r, replayEnd(r))
     expect(f.complete).toBe(true)
     expect(f.nodeLook('contain')).toBe('caught')
-    expect(f.nodeLook('verdict')).toBe('too-late')
-    const late = f.tooLateFacts('verdict')
-    expect(late.end).toBe(87)
+    // The report-button verdict warns nobody by itself; the warning that came too late is User notification's.
+    expect(f.nodeLook('verdict')).toBe('caught')
+    expect(f.nodeLook('notify')).toBe('too-late')
+    const late = f.tooLateFacts('notify')
+    expect(late.end).toBe(107)
     expect(late.missed.map((e) => [e.stepId, e.tMin])).toEqual([['click', 10]])
     expect(late.still?.s.id).toBe('attackerLogin')
   })

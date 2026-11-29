@@ -66,6 +66,10 @@ test('compare: the 2016 actual workflow is a BREACH, and Open on canvas is undoa
   expect(await actual.getByTestId('compare-outcome').innerText()).toContain('BREACH')
   const improved = page.getByTestId('compare-entry').filter({ hasText: 'Improved' })
   expect(await improved.getByTestId('compare-outcome').innerText()).toContain('STOPPED')
+  // The 2016 workflow has no AI triage step, so it never shows an AI score; the improved one shows the score it used.
+  await expect(actual.getByTestId('compare-ai')).toHaveText('Not in this playbook')
+  await expect(improved.getByTestId('compare-ai')).toHaveAttribute('data-ai-use', 'ran')
+  await expect(improved.getByTestId('compare-ai')).toContainText(/\d\.\d\d/)
 
   await actual.getByRole('button', { name: /Open .* on canvas/ }).click()
   await expect(page.locator('.react-flow__node')).toHaveCount(3)
