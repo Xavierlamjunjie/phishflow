@@ -1,0 +1,49 @@
+1
+00:00:00,000 --> 00:00:05,000
+PhishFlow: a phishing-response playbook
+raced against a documented case on one clock
+
+2
+00:00:05,000 --> 00:00:09,000
+SIMULATION · reconstructed case times
+2016 workflow: IT replies "This is a legitimate email."
+
+3
+00:00:09,000 --> 00:00:14,000
+Simulated click at T+65
+→ mailbox collected at T+195: BREACH
+
+4
+00:00:14,000 --> 00:00:22,000
+Improved: header, URL and AI checks feed
+a two-person human verdict: malicious at T+87
+
+5
+00:00:22,000 --> 00:00:29,000
+The verdict alone warns no one. User notification
+warns the user at T+107: no click. STOPPED
+
+6
+00:00:29,000 --> 00:00:35,000
+Assume breach: the user clicked at T+10,
+before anyone reported the email
+
+7
+00:00:35,000 --> 00:00:40,000
+Containment finishes at T+102:
+credentials reset, MFA enforced
+
+8
+00:00:40,000 --> 00:00:45,000
+Attacker login at T+120 is blocked,
+18 minutes after the controls went live. STOPPED
+
+9
+00:00:45,000 --> 00:00:51,000
+AI triage is advisory: phishing 0.98, above the 0.70 threshold.
+A human verdict decides. One case, not an accuracy claim
+
+10
+00:00:51,000 --> 00:00:58,000
+PhishFlow by [Your name] · code written with AI assistants
+(Claude Code, Codex) under the owner's review

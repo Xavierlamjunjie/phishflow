@@ -13,6 +13,12 @@ PhishFlow is a local-only React + React Flow phishing playbook builder. It repla
 
 If an item needs a file that is not on its list, stop and ask. Do not widen the list yourself. If an item is bigger than it looks, stop and ask for it to be split.
 
+## Codex and Claude review
+
+When the owner requests this workflow, Codex prepares a proposed diff and gives Claude Code the diff, relevant project requirements, and any available check results. Claude reviews with tools disabled and returns APPROVE or REQUEST CHANGES with reasons.
+
+Codex applies only the diff Claude approved, runs the applicable project checks, and reports the verdict and results to the owner. Submit every revision to Claude before applying it, including fixes for failed checks. If the reviewers cannot resolve a disagreement, bring the outstanding question to the owner. Local commits still require owner approval.
+
 ## Checks before reporting
 
 Run all of these from `D:\X School\Y2T1\AI proj` and report the real output, with test counts:
@@ -35,7 +41,7 @@ Never report done while any of them fails. If a failure was there before you sta
 - **AI is advisory.** AI output never contains a threat, never closes a case and never decides a verdict. The Human verdict node always decides.
 - **Keep generated red-team content fictional and labelled.** `.example` domains only, a `SIMULATION` label, text only: no real brands' links, no real domains, no attachments, no executable content.
 - **Sourcing rule.** Case facts come only from news reporting and published security research, never from the leaked mailbox, and the leak archive is never linked. Every case fact is tagged `sourced` (with a URL) or `reconstructed`. Name people by role, not by name ("Podesta 2016" is the one exception).
-- **Never spend the owner's Claude usage.** Do not run `claude` and do not turn Live AI on against a real bridge. The owner or controller does live checks.
+- **Claude Code usage.** Codex may invoke Claude Code only for owner-requested, tools-disabled reviews. The owner or their designated operator runs live app checks. Keep the real bridge and live triage out of automated checks.
 
 ## Code rules
 

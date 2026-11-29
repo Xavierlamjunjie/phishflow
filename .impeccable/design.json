@@ -1,9 +1,24 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-25T12:16:28.962Z",
+  "generatedAt": "2026-11-28T14:20:09.148Z",
   "title": "Design System: PhishFlow",
   "extensions": {
     "colorMeta": {
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "Sunken Carbon",
+        "canonical": "oklch(0.145 0.005 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 70)",
+          "oklch(0.26 0.005 70)",
+          "oklch(0.37 0.005 70)",
+          "oklch(0.48 0.005 70)",
+          "oklch(0.59 0.005 70)",
+          "oklch(0.7 0.005 70)",
+          "oklch(0.82 0.005 70)",
+          "oklch(0.94 0.005 70)"
+        ]
+      },
       "surface-canvas": {
         "role": "neutral",
         "displayName": "Canvas Carbon",
@@ -77,21 +92,6 @@
           "oklch(0.7 0.009 70)",
           "oklch(0.82 0.009 70)",
           "oklch(0.94 0.009 70)"
-        ]
-      },
-      "surface-sunken": {
-        "role": "neutral",
-        "displayName": "Sunken Carbon",
-        "canonical": "oklch(0.145 0.005 70)",
-        "tonalRamp": [
-          "oklch(0.15 0.005 70)",
-          "oklch(0.26 0.005 70)",
-          "oklch(0.37 0.005 70)",
-          "oklch(0.48 0.005 70)",
-          "oklch(0.59 0.005 70)",
-          "oklch(0.7 0.005 70)",
-          "oklch(0.82 0.005 70)",
-          "oklch(0.94 0.005 70)"
         ]
       },
       "border-subtle": {
@@ -183,11 +183,6 @@
         "role": "primary",
         "displayName": "accent wash",
         "canonical": "oklch(0.31 0.02 92)"
-      },
-      "focus-ring": {
-        "role": "primary",
-        "displayName": "focus ring",
-        "canonical": "oklch(0.92 0.045 92)"
       },
       "phase-da": {
         "role": "secondary",
@@ -388,12 +383,52 @@
         "role": "neutral",
         "displayName": "edge idle",
         "canonical": "oklch(0.55 0.01 70)"
+      },
+      "edge-taken": {
+        "role": "primary",
+        "displayName": "edge taken",
+        "canonical": "oklch(0.92 0.045 92)"
+      },
+      "pending": {
+        "role": "tertiary",
+        "displayName": "Pending Grey",
+        "canonical": "oklch(0.76 0.012 250)"
+      },
+      "pending-line": {
+        "role": "tertiary",
+        "displayName": "pending line",
+        "canonical": "oklch(0.56 0.012 250)"
+      },
+      "pending-wash": {
+        "role": "tertiary",
+        "displayName": "pending wash",
+        "canonical": "oklch(0.28 0.008 250)"
       }
     },
     "typographyMeta": {
       "outcome": {
         "displayName": "Outcome",
         "purpose": "BREACH / STOPPED only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "the outcome reason and dialog titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "the playbook name and panel titles."
+      },
+      "node-title": {
+        "displayName": "Node title",
+        "purpose": "node labels and inspector field values."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "the UI default. Prose in the inspector and evidence runs 65–75ch at most."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "timeline rows, config summaries, helper text."
       },
       "band-label": {
         "displayName": "Band label",
@@ -545,13 +580,18 @@
         "section": "colors"
       },
       {
+        "name": "The Execution-Is-Not-Result Rule",
+        "body": "A result colour appears only once the case clock reaches the moment that decides it. Before that, a node is waiting, running or pending, never caught early. See *Execution states and the reveal rule*.",
+        "section": "colors"
+      },
+      {
         "name": "The Bone-Is-Attention Rule",
-        "body": "The accent marks the one thing to look at: the primary action, the selection, focus or the moving token. Two bone elements fighting in one region means one of them is wrong.",
+        "body": "The accent marks the one thing to look at: the primary action, the selection, focus or the moving token. Two bone elements fighting in one region means one of them is wrong. **Settled exception (owner-approved):** the Decision's taken branch stays bone after the token passes, as the record of the route; the travelling token still marks the live edge.",
         "section": "colors"
       },
       {
         "name": "The 11px Floor Rule",
-        "body": "Nothing renders below 11px at 100% zoom. Screen-share compression erases anything smaller. The canvas never fits-to-view below 0.85 zoom in a demo state.",
+        "body": "Nothing renders below 11px, measured on screen (computed size × canvas zoom). Screen-share compression erases anything smaller. Demo states therefore run the canvas at zoom 1.0; node titles render at 14px. The canvas never zooms below 1.0 (ruling R21: at 0.85 the band labels fell to 9.35px), so an oversized graph is navigated by panning, never by shrinking.",
         "section": "typography"
       },
       {
@@ -566,11 +606,13 @@
       }
     ],
     "dos": [
-      "**Do** read every colour from a `--pf-*` token, or from its Tailwind alias (`bg-raised`, `text-phase-da`, `border-caught-line`).",
+      "**Do** read every colour from a `--pf-*` token, or from its Tailwind alias (`bg-raised`, `text-phase-da`, `border-caught-line`, `bg-pending-wash`).",
       "**Do** pair every status colour with its lucide icon and its word: CAUGHT, NEUTRAL, MISSED, TOO LATE, NOT REACHED.",
       "**Do** put the phase on top of a node and the result on the bottom.",
       "**Do** set times as `T+072` in Red Hat Mono with tabular figures.",
-      "**Do** keep text at 11px or larger, and keep demo states at canvas zoom 0.85 or higher.",
+      "**Do** keep text at 11px or larger, and keep demo states at canvas zoom 1.",
+      "**Do** gate every result by the case clock and show \"Controls applied · outcome pending\" until the deciding attack step.",
+      "**Do** compute every time, lead time and countdown from the replay result.",
       "**Do** use `prefers-reduced-motion`: the duration tokens drop to 0ms and the token steps node to node."
     ],
     "donts": [
@@ -578,6 +620,8 @@
       "**Don't** use red, amber or green for anything except replay results.",
       "**Don't** dim a node with opacity. Use the not-reached form (dashed line, no wash, tertiary ink).",
       "**Don't** use mono for labels, headings or buttons.",
+      "**Don't** backdate a result to the control time, or write \"min to spare\" next to a live clock.",
+      "**Don't** let an edge label, minimap or overlay sit on top of a node.",
       "**Don't** add cards inside panels, coloured side-stripes on list items, kickers above headings, or decorative section numbers.",
       "**Don't** load fonts or icons from a CDN. Everything is self-hosted and must render offline."
     ]
