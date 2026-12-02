@@ -122,7 +122,7 @@ A case is a JSON file under `src/cases/`. It contains:
 
 - **Metadata:** id, title, date, short summary, sources (URLs to public reporting).
 - **Email artifact:** headers (From, Reply-To, Return-Path, SPF/DKIM/DMARC results), subject, body (text, and HTML if needed), links (display text + real href), attachments (none for Podesta).
-- **Signals:** machine-readable facts evaluators read (e.g. `spf: "fail"`, `linkShortener: true`, `lookalikeDomain: "myaccount.google.com-securitysettingpage.tk"`, `mfaEnabled: false`).
+- **Signals:** machine-readable facts evaluators read (e.g. `spf: "fail"`, `linkShortener: true`, `lookalikeDomain: "myaccount.google.com-security-alert.example"`, `mfaEnabled: false`).
 - **Attack chain:** ordered steps with ATT&CK IDs (e.g. T1566.002 Spearphishing Link → T1056/credential entry on fake page → T1078 Valid Accounts → T1114 Email Collection).
 - **Historical timeline:** what actually happened, used to annotate the "2016 actual workflow" replay.
 - **Outcome rules:** what counts as "breach" vs "stopped" for this case (e.g. breach if credentials submitted **and** no MFA **and** no session revocation before collection).
@@ -136,7 +136,7 @@ A case is a JSON file under `src/cases/`. It contains:
 #### Podesta 2016 case content (builder must verify each fact against public sources and cite them in the case file)
 
 - March 2016. Email impersonating Google: "Someone has your password," sender shown as `no-reply@accounts.googlemail.com`.
-- Shortened Bitly link to a credential page on `myaccount.google.com-securitysettingpage.tk`.
+- Shortened Bitly link to a credential page on a lookalike `.tk` domain (the real indicator is in the case file, with its source).
 - Staff forwarded it to campaign IT for review. IT replied it was "a legitimate email" and advised changing the password. The staffer later said they meant "illegitimate."
 - Credentials were entered. Mailbox contents (~50,000 emails) were later published in October 2016. Public attribution: APT28 / Fancy Bear.
 - Refer to people by role ("campaign chairman", "IT staffer"), not by name, except where the case title needs the widely used name "Podesta 2016".

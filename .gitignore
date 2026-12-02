@@ -3,9 +3,14 @@ dist/
 .superpowers/
 .env
 *.log
-screenshots/
+/screenshots/
 test-results/
 playwright-report/
 .codex/
 .impeccable/config.local.json
 .impeccable/hook.cache.json
+
+# Local agent tooling (never commit)
+.claude/
+.agents/
+skills-lock.json

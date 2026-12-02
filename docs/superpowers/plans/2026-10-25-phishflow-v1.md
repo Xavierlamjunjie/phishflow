@@ -152,7 +152,7 @@ Podesta attack chain (ids are fixed, tests rely on them):
 | `mailboxCollection` | Mailbox collected | T1114.002 | afterClickMin 130 | `sessionsRevoked`, `credentialsReset` | true |
 
 Scenarios: `historical`: `reportedAtMin: 40`, `click: { mode: 'onBenignVerdict', delayMin: 5 }`. `assume-breach`: `reportedAtMin: 40`, `click: { mode: 'fixed', atMin: 10 }`.
-Signals: `linkShortener: true`, `lookalikeDomain: 'myaccount.google.com-securitysettingpage.tk'`, `displayNameMismatch: true`, `replyToMismatch: false`, `credentialHarvestPage: true`, `mfaEnabled: false`. `groundTruth: 'malicious'`. `recordedHumanError.effectiveVerdict: 'benign'`.
+Signals: `linkShortener: true`, `lookalikeDomain: 'myaccount.google.com-security-alert.example'`, `displayNameMismatch: true`, `replyToMismatch: false`, `credentialHarvestPage: true`, `mfaEnabled: false`. `groundTruth: 'malicious'`. `recordedHumanError.effectiveVerdict: 'benign'`.
 
 Playbooks per §5.4. Improved: `reportIntake(report-button)` → headerAnalysis → urlAnalysis → aiTriage → `humanVerdict(forced-choice, twoPersonApproval)` → decision → [malicious|suspicious] containment → userNotification → lessonsLearned; [benign] lessonsLearned. Actual 2016: `reportIntake(forward-to-it)` → `humanVerdict(free-text, single approver)` → lessonsLearned. Lay out node positions left-to-right, 260px apart.
 
@@ -183,7 +183,7 @@ Signals and weights: SPF fail 0.3, DKIM fail 0.25, DMARC fail 0.3, URL shortener
 - [ ] **Step 1: Write failing tests:**
   - `podesta email scores as phishing`: `scoreEmail(podesta.email).label === 'phishing'` and `score >= 0.9`.
   - `benign newsletter scores benign`: inline fixture email with SPF/DKIM/DMARC pass, one link whose text matches its href host, no urgency → `label === 'benign'`.
-  - `lookalike host detected`: href `https://myaccount.google.com-securitysettingpage.tk/x` → a reason mentions "lookalike".
+  - `lookalike host detected`: href `https://myaccount.google.com-security-alert.example/x` → a reason mentions "lookalike".
   - `real google host is not lookalike`: href `https://myaccount.google.com/security` → no lookalike reason.
   - `score is within 0..1 and reasons are non-empty for phishing`.
 - [ ] **Step 2:** Run → FAIL.

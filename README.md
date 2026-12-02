@@ -2,6 +2,26 @@
 
 PhishFlow is a local-only phishing-response playbook builder. You lay out response steps as a node graph, then replay a documented real case (Podesta 2016) through it as a race on a case clock: the attacker's chain advances in case minutes while your playbook runs, so a correct verdict that arrives too late still loses. Every node is scored from evidence, never from a script, so a playbook you edit gets an honest result. An optional AI triage step asks Claude Code for an advisory score, and a human verdict node always makes the decision.
 
+## Screenshots
+
+All case times are simulated case minutes, reconstructed for the simulation (`SIMULATION`).
+
+**The 2016 workflow loses.** The report goes to IT, one person answers in free text, and the reply says "This is a legitimate email." With no header or URL check, the human verdict misses at T+60 and the attacker collects the mailbox at T+195: BREACH.
+
+![2016 actual workflow replayed: free-text single-approver verdict marked Benign, ending in BREACH](docs/screenshots/2016-breach.png)
+
+**The improved playbook wins, even after the user has clicked.** In the Assume breach scenario the user clicks at T+10. Header and URL analysis produce evidence, a two-person forced-choice verdict decides at T+87, and containment resets credentials and enforces MFA at T+102. The attacker's login at T+120 is blocked: STOPPED. The timeline interleaves attack and defence events on one clock.
+
+![Improved playbook in the Assume breach scenario: containment controls live at T+102 block the attacker login at T+120, ending in STOPPED](docs/screenshots/improved-stopped.png)
+
+**AI triage is advisory.** The AI node shows what the model said, whether it counted as evidence at the node's threshold, and whether it agreed with the case. The human verdict node makes the decision.
+
+![AI triage node selected: advisory label, evidence weight against the threshold, and agreement with the case](docs/screenshots/ai-advisory.png)
+
+**Compare both playbooks on the same case and scenario.**
+
+![Compare panel: the 2016 workflow ends in BREACH and the improved playbook ends in STOPPED](docs/screenshots/compare.png)
+
 ## Requirements
 
 - Node 22 and npm 10.
@@ -38,7 +58,7 @@ A replay at 1x takes about 17 to 23 seconds for each shipped playbook and scenar
 3. When it ends in BREACH, click the red Human verdict node. Say: "The verdict was free text from a single approver. The recorded reply said 'legitimate', and the person meant 'illegitimate'. The playbook had no second pair of eyes to catch it."
 
 **Beat 2: the improved playbook wins.**
-1. Open "Improved credential-phish playbook" from Compare and replay the Historical scenario. It ends in STOPPED: the malicious verdict reaches the user and the link click never happens.
+1. Open "Improved credential-phish playbook" from Compare and replay the Historical scenario. It ends in STOPPED: the verdict is malicious at T+87, User notification warns the user at T+107, and the link click never happens.
 2. Click a few nodes. Say: "Each step shows its NIST 800-61 phase and ATT&CK technique. The header and URL checks produce evidence, the AI score is advisory, and the human verdict is a forced choice with two approvers."
 3. Switch to Assume breach (the user already clicked) and replay. Say: "Now prevention is gone, so containment carries it. Credentials reset and MFA are live at T+102, and the attacker's login at T+120 is blocked." It ends in STOPPED.
 

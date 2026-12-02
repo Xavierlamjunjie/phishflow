@@ -32,7 +32,7 @@ Never report done while any of them fails. If a failure was there before you sta
 
 ## Hard rules (never break these)
 
-- **Never push and never add a git remote.** Local commits only, and only after the owner approves.
+- **Only the owner pushes.** The owner may add a GitHub remote and push to it. Agents commit locally, and only after the owner approves. Agents never push, force-push, or add or change a remote unless the owner asks for that specific push in the current session. Commits use the owner's GitHub noreply email (set in this repo's local git config), never a personal address.
 - **`DESIGN.md` is locked.** Never edit it. Read it before any UI change. If the design must change, stop and ask the owner.
 - **Never weaken the bridge hardening.** `claude -p` runs with `--safe-mode --tools ""`, `--strict-mcp-config`, `--no-session-persistence`, `--permission-prompts none`, in an empty temp cwd, with a fixed system prompt and a `--json-schema`. The input reaches it only through stdin. The arguments are an array, never a shell string, and nothing from an HTTP request ever reaches argv. Output must pass a schema check, or the bridge rejects it.
 - **No `model` field in the HTTP API** (ruling R16). Never add one.
