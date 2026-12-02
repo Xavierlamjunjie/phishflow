@@ -1,6 +1,6 @@
 // Checkpoint 3, I6 (ruling R26): the next-attack countdown never counts down to a step whose time depends on
 // something that has not happened yet, and never shows the time of a step that ends up prevented before the
-// clock gets there. A click that waits on the verdict reads "User click · waiting on verdict".
+// clock gets there. A click that waits on a reply reaching the user reads "User click · waiting for a reply".
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import caseJson from '../../src/cases/podesta-2016.json'
@@ -24,12 +24,12 @@ const strip = (R: ReplayResult, sc: string, clock: number) => text(renderToStati
 
 describe('I6: improved playbook, historical (the click waits on the verdict, which never says benign)', () => {
   const R = run(improved, 'historical')
-  it('before the verdict reaches the user: "User click · waiting on verdict", no time, no countdown', () => {
+  it('before a reply reaches the user: "User click · waiting for a reply", no time, no countdown', () => {
     const F = replayFacts(CASE, R, 50, false, 'historical')
     expect(F.nextStep()).toMatchObject({ step: { id: 'click' }, at: null, waiting: 'verdict' })
     expect(F.stepTime('click')).toBeNull()
     const s = strip(R, 'historical', 50)
-    expect(s).toContain('User click · waiting on verdict')
+    expect(s).toContain('User click · waiting for a reply')
     // T+107 is when the warning will reach the user and the click will be prevented: never shown early.
     expect(s).not.toContain('T+107')
     expect(s).not.toMatch(/in \d+ min/)
@@ -60,5 +60,21 @@ describe('I6: assume breach (fixed click time) is unchanged', () => {
     const R = run(improved, 'assume-breach')
     expect(replayFacts(CASE, R, 105, false, 'assume-breach').nextStep()).toMatchObject({ step: { id: 'attackerLogin' }, at: 120 })
     expect(strip(R, 'assume-breach', 105)).toMatch(/Attacker logs in T\+120 in 15 min/)
+  })
+})
+
+describe('the click waits on a reply reaching the user, not on the verdict', () => {
+  const R = run(improved, 'historical')
+  it('at T+90 the verdict finished at T+87, and the strip says the click is waiting for a reply', () => {
+    expect(R.nodeResults.verdict.endMin).toBe(87)
+    const s = strip(R, 'historical', 90)
+    expect(s).toContain('User click · waiting for a reply')
+    expect(s).not.toMatch(/waiting on verdict/)
+    expect(s).not.toContain('T+107')
+  })
+  it('the containment inspector at T+90 says the same', () => {
+    const html = renderToStaticMarkup(<Inspector playbook={improved as unknown as Playbook} caseFile={CASE} selectedNodeId="contain"
+      output={R} clock={90} complete={false} scenarioId="historical" />)
+    expect(text(html)).not.toMatch(/waiting on verdict|waits on the verdict/)
   })
 })

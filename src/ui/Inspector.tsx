@@ -436,7 +436,7 @@ function PendingOutcome({ F, next, waitsOnVerdict }: {
   F: ReplayFacts; next: { s: AttackStep; at: number } | undefined; waitsOnVerdict: boolean
 }) {
   if (next) return <>The outcome is decided at <T m={next.at} strong />, when the {stepEventName(next.s).toLowerCase()} is made. It is not credited before then.</>
-  if (waitsOnVerdict) return <>The outcome is decided when the {stepEventName(F.stepById('click')).toLowerCase()} is made; its time waits on the verdict. It is not credited before then.</>
+  if (waitsOnVerdict) return <>The outcome is decided when the {stepEventName(F.stepById('click')).toLowerCase()} is made; its time waits on a reply reaching the user. It is not credited before then.</>
   return <>No attack step these controls race is still ahead. The outcome is decided when the replay completes. It is not credited before then.</>
 }
 
@@ -494,7 +494,7 @@ function ResponseInspector({ c }: { c: RCtx }) {
             </span>
           </div>
         ) : waitsOnVerdict ? (
-          <span className="text-sm text-ink">{stepWaitName(F.stepById('click'))} · waiting on verdict</span>
+          <span className="text-sm text-ink">{stepWaitName(F.stepById('click'))} · waiting for a reply</span>
         ) : <span className="text-xs text-ink-2">{F.chainOver() && stop ? <>None. The attack chain stopped at <T m={stop.tMin} />.</> : <>No attack step raced by these controls is still ahead of the clock.</>}</span>}
       </Section>
 

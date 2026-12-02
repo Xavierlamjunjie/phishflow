@@ -6,19 +6,26 @@ import type { ControlId, Playbook } from '@/domain/types'
 import { STEP_EVENT, stepShort, type ReplayFacts } from '@/ui/replayFacts'
 import { STATUS, t } from '@/ui/vocab'
 
-/** Controls that stopped the chain and when the first of them went live (engine output). */
+/**
+ * The controls that stopped the chain, grouped by the time each went live (engine output), earliest first. Controls
+ * that went live together share one time; a later control is never shown under an earlier time. When a warning
+ * reached a user who waits on the reply, the warning alone decided it (the click never happened), at its delivery.
+ */
 export function stopFacts(R: ReplayResult, F: Pick<ReplayFacts, 'stopEvent' | 'stepById'>) {
   const stopEvent = F.stopEvent
   if (!stopEvent) return null
   const step = F.stepById(stopEvent.stepId!)
+  if (R.outcome.warnedAt !== undefined) {
+    return { step, stopEvent, groups: [{ controls: ['userWarned'] as ControlId[], at: R.outcome.warnedAt }] }
+  }
   const live = (k: ControlId) => {
     const times = Object.values(R.nodeResults).filter((r) => r.controls.includes(k) && r.endMin !== null).map((r) => r.endMin!)
     return times.length ? Math.min(...times) : null
   }
   const hit = step.preventedBy.filter((k) => (live(k) ?? Infinity) <= stopEvent.tMin)
   if (hit.length === 0) return null
-  const at = Math.min(...hit.map((k) => live(k)!))
-  return { step, stopEvent, hit, at, lead: stopEvent.tMin - at }
+  const times = [...new Set(hit.map((k) => live(k)!))].sort((a, b) => a - b)
+  return { step, stopEvent, groups: times.map((at) => ({ controls: hit.filter((k) => live(k) === at), at })) }
 }
 
 /** Breach: the first defence step that missed the attack, or was too late for it. */
@@ -54,7 +61,9 @@ export function OutcomeBanner({ result: R, facts: F, playbook }: {
         {stopped && f ? (
           <>
             <span className="text-ink">{STEP_EVENT[f.step.id] ?? f.step.label} blocked <span className="font-mono">{t(f.stopEvent.tMin)}</span></span>
-            <span className="text-ink-2">{f.hit.map((k) => CONTROL_LABEL[k]).join(' + ')} <span className="font-mono">{t(f.at)}</span></span>
+            <span className="text-ink-2">{f.groups.map((g, i) => (
+              <span key={g.at}>{i > 0 && ' · '}{g.controls.map((k) => CONTROL_LABEL[k]).join(' + ')} <span className="font-mono">{t(g.at)}</span></span>
+            ))}</span>
           </>
         ) : fail ? (
           <>

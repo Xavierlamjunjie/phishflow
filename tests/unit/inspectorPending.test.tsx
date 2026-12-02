@@ -60,7 +60,7 @@ describe('pending outcome wording is the same whatever the outcome', () => {
     const R = run(pb, 'historical')
     const timing = section(text(pb, R, 'historical', 'contain', 102), 'Timing and outcome')
     // Fix 1: the warning reaches the user only at T+107, so at T+102 the click's time is still unknown.
-    expect(timing).toMatch(/The outcome is decided when the link click is made; its time waits on the verdict\. It is not credited before then\./)
+    expect(timing).toMatch(/The outcome is decided when the link click is made; its time waits on a reply reaching the user\. It is not credited before then\./)
     expect(timing).not.toContain('T+107')
   })
 

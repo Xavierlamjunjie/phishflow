@@ -24,7 +24,7 @@ export const STEP_EVENT: Record<string, string> = {
 }
 export const stepShort = (s: AttackStep) => STEP_SHORT[s.id] ?? s.label
 export const stepEventName = (s: AttackStep) => STEP_EVENT[s.id] ?? s.label
-/** The step as the actor's action, for "User click · waiting on verdict". */
+/** The step as the actor's action, for "User click · waiting for a reply". */
 export const stepWaitName = (s: AttackStep) => (s.id === 'click' ? 'User click' : stepShort(s))
 
 /* ---------- control names (ruling R22: never show a raw control id) ---------- */

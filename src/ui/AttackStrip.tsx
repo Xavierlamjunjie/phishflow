@@ -14,9 +14,10 @@ export function NextAttack({ facts, run, clock }: { facts: StripFacts; run: RunS
     <div data-measure="next-attack" data-testid="next-attack" className="flex w-[var(--pf-strip-next-w)] shrink-0 flex-col justify-center gap-0.5 bg-shell px-3" style={{ boxShadow: 'inset 0 -2px 0 var(--pf-border-strong)' }}>
       <span className={`${bandLabel} text-ink-2`}>Next attack</span>
       {next && next.at === null ? (
-        // R26: the click waits on the verdict, so it has no time and no countdown yet.
+        // R26: the click waits on a reply reaching the user (a warning or an all-clear), so it has no time and no
+        // countdown yet. The verdict alone is not a reply: from a report button, only User notification replies.
         <span className="flex items-baseline gap-2 text-xs whitespace-nowrap">
-          <span className="font-semibold text-ink">{stepWaitName(next.step)} · waiting on verdict</span>
+          <span className="font-semibold text-ink">{stepWaitName(next.step)} · waiting for a reply</span>
         </span>
       ) : next ? (
         <span className="flex items-baseline gap-2 text-xs whitespace-nowrap">

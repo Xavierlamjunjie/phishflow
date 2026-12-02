@@ -13,7 +13,9 @@ export interface TimelineEvent { tMin: number; side: 'attack' | 'defence'; text:
 /** A message that reached the user: when, what it said, and which step sent it. */
 export interface DeliveredReply { tMin: number; kind: Reply; nodeId: string }
 export interface ReplayResult { ok: true;
-  outcome: { kind: 'breach' | 'stopped'; reason: string; stoppedAtStepId: string | null };
+  /** warnedAt: set when the chain stopped because a warning reached a user who waits on the reply, and the click
+   * never happened. It is the time that warning was delivered. */
+  outcome: { kind: 'breach' | 'stopped'; reason: string; stoppedAtStepId: string | null; warnedAt?: number };
   nodeResults: Record<string, NodeResult>; path: Array<{ nodeId: string; viaEdgeId: string | null }>;
   events: TimelineEvent[]; warnings: GraphIssue[];
   /** Replies delivered to the user, in case-time order. The analyst's verdict alone is not one. */
@@ -172,7 +174,7 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
     const reason = pv.neverClicked
       ? `Stopped at ${label}: a warning reached the user (T+${pv.t})`
       : `Stopped at ${label}: ${labels(pv.controls)} ${Math.min(...pv.controls.map((k) => controlTimes[k]!)) < pv.t ? 'before' : 'by'} T+${pv.t}`
-    outcome = { kind: 'stopped', stoppedAtStepId: pv.stepId, reason }
+    outcome = { kind: 'stopped', stoppedAtStepId: pv.stepId, reason, ...(pv.neverClicked ? { warnedAt: pv.t } : {}) }
   }
 
   // 5. Status upgrades
