@@ -292,3 +292,64 @@ describe('an inconclusive AI reading never helps a benign verdict', () => {
     }
   })
 })
+
+describe('only analyses that found nothing can clear an email, and one AI input counts once', () => {
+  const cachedAi = c.cachedAi as TriageResult
+  // Header and URL checks configurable; every other shipped setting as in the improved playbook.
+  const pb = (opts: { replyToOnly?: boolean; threshold?: number; secondAi?: boolean } = {}) => {
+    const p = clone(improved)
+    for (const n of p.nodes) {
+      if (n.id === 'headers') for (const k of Object.keys(n.config)) n.config[k] = opts.replyToOnly === true && k === 'checkReplyTo'
+      if (n.id === 'urls') for (const k of Object.keys(n.config)) n.config[k] = false
+      if (n.id === 'ai' && opts.threshold !== undefined) n.config.threshold = opts.threshold
+    }
+    if (opts.secondAi) {
+      const ai = p.nodes.find((n) => n.id === 'ai')!
+      p.nodes.push({ ...structuredClone(ai), id: 'ai2', label: 'AI triage 2', position: { x: 0, y: 260 } })
+      p.edges.find((e) => e.id === 'e-ai-verdict')!.target = 'ai2'
+      p.edges.push({ id: 'e-ai2-verdict', source: 'ai2', target: 'verdict' })
+    }
+    return p
+  }
+  const verdictOf = (r: ReplayResult) => r.nodeResults.verdict.verdict
+
+  for (const s of ['historical', 'assume-breach']) {
+    it(`a second AI node reusing a benign reading does not turn Suspicious into Benign (${s})`, () => {
+      const benign = { ...cachedAi, label: 'benign' as const, score: 0.9 }
+      const one = run(pb(), s, benign)
+      const two = run(pb({ secondAi: true }), s, benign)
+      expect(verdictOf(one)).toBe('suspicious')
+      expect(verdictOf(two)).toBe('suspicious')
+      expect(two.outcome.kind).toBe(one.outcome.kind)
+      expect(two.outcome.kind).toBe('stopped')
+    })
+    it(`a weak phishing reading above a low threshold never helps clear the email (${s})`, () => {
+      const weak = { ...cachedAi, label: 'phishing' as const, score: 0.06 }
+      const counted = run(pb({ replyToOnly: true, threshold: 0.05 }), s, weak)
+      const inconclusive = run(pb({ replyToOnly: true, threshold: 1 }), s, weak)
+      expect(counted.nodeResults.ai.aiReading).toMatchObject({ counted: true })
+      expect(verdictOf(counted)).toBe('suspicious')
+      expect(verdictOf(inconclusive)).toBe('suspicious')
+      expect(counted.outcome.kind).toBe('stopped')
+    })
+  }
+  it('a second AI node does not add the same AI evidence again', () => {
+    const mid = { ...cachedAi, label: 'phishing' as const, score: 0.6 }
+    // Threshold 0.5, so 0.6 counts. Counted twice, noisy-or would give 0.84 and Malicious.
+    const one = run(pb({ threshold: 0.5 }), 'assume-breach', mid)
+    const two = run(pb({ threshold: 0.5, secondAi: true }), 'assume-breach', mid)
+    expect(verdictOf(one)).toBe('suspicious')
+    expect(verdictOf(two)).toBe('suspicious')
+    expect(two.nodeResults.verdict.note).toBe(one.nodeResults.verdict.note)
+    expect(two.nodeResults.ai2.note).toMatch(/counted once/)
+  })
+  it('a conclusive phishing reading alone is still an analysis: the verdict follows it, not the recorded decision', () => {
+    const r = run(pb(), 'assume-breach', cachedAi)
+    expect(verdictOf(r)).toBe('malicious')
+    expect(r.nodeResults.verdict.note).toMatch(/Verdict follows evidence/)
+  })
+  it('a conclusive benign AI reading plus one clean check can still clear the email', () => {
+    const r = run(pb({ replyToOnly: true }), 'assume-breach', { ...cachedAi, label: 'benign', score: 0.9 })
+    expect(verdictOf(r)).toBe('benign')
+  })
+})

@@ -1,4 +1,4 @@
-import { EVALUATORS, countsAsAnalysis, effectiveDuration, type AiReading, type EvalContext, type Reply } from './evaluators'
+import { EVALUATORS, analysisKind, effectiveDuration, type AiReading, type EvalContext, type Reply } from './evaluators'
 import { findEntry, validatePlaybook, type GraphIssue } from './graph'
 import type {
   CaseFile, ControlId, Evidence, NodeStatus, Playbook, TriageResult, Verdict,
@@ -63,7 +63,11 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
   if (scenario.reportedAtMin === null) {
     for (const n of p.nodes) nodeResults[n.id].note = 'Never reported'
   } else {
-    const ctx: EvalContext = { caseFile: c, evidence: [], verdict: null, ai, analysesRun: 0, intakeChannel: null }
+    const ctx: EvalContext = { caseFile: c, evidence: [], verdict: null, ai, analysesRun: 0, cleanAnalyses: 0,
+      intakeChannel: null }
+    // One replay has one AI input. Only the first AI triage step whose reading counts adds that reading's evidence
+    // and analysis; a later AI step reusing the same reading is shown but not counted again.
+    let aiCounted = false
     let t = scenario.reportedAtMin
     walkEnd = t
     const visited = new Set<string>()
@@ -73,12 +77,18 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       const node = nodeById.get(id)!
       const startMin = t
       if (node.kind === 'reportIntake' && typeof node.config.channel === 'string') ctx.intakeChannel = node.config.channel
-      const res = EVALUATORS[node.kind](node, ctx)
+      let res = EVALUATORS[node.kind](node, ctx)
       const endMin = t + effectiveDuration(node)
       t = endMin
       walkEnd = Math.max(walkEnd, endMin)
-      if (countsAsAnalysis(node, res.aiReading)) ctx.analysesRun++
-      ctx.evidence.push(...res.evidence)
+      const countedAi = node.kind === 'aiTriage' && res.aiReading?.counted === true
+      const repeatAi = countedAi && aiCounted
+      if (countedAi) aiCounted = true
+      if (repeatAi) res = { ...res, note: `${res.note} · same AI reading as an earlier step, counted once` }
+      const kind = repeatAi ? 'none' : analysisKind(node, res)
+      if (kind !== 'none') ctx.analysesRun++
+      if (kind === 'clean') ctx.cleanAnalyses = (ctx.cleanAnalyses ?? 0) + 1
+      if (!repeatAi) ctx.evidence.push(...res.evidence)
       for (const k of res.controls) controlTimes[k] = Math.min(controlTimes[k] ?? Infinity, endMin)
       if (res.verdict) ctx.verdict = res.verdict
       if (res.reply) replies.push({ tMin: endMin, kind: res.reply, nodeId: id })

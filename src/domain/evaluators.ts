@@ -3,9 +3,11 @@ import type {
   CaseFile, ControlId, Evidence, Fact, NodeKind, PlaybookNode, Provenance, TriageResult, Verdict,
 } from './types'
 
-/** intakeChannel: the Report intake channel the token passed, if any ('forward-to-it' means IT answers the reporter). */
+/** intakeChannel: the Report intake channel the token passed, if any ('forward-to-it' means IT answers the reporter).
+ * analysesRun: analyses that produced a result (clean or flagged). cleanAnalyses: those that found nothing, the only
+ * ones that count toward a benign verdict; when absent, analysesRun is used. See analysisKind. */
 export interface EvalContext { caseFile: CaseFile; evidence: Evidence[]; verdict: Verdict | null; ai: TriageResult;
-  analysesRun: number; intakeChannel?: string | null }
+  analysesRun: number; cleanAnalyses?: number; intakeChannel?: string | null }
 /** What reaches the user when this step finishes: a warning, an all-clear, or (undefined) nothing. */
 export type Reply = 'warning' | 'all-clear'
 export interface EvalOutput { status: 'caught' | 'neutral' | 'missed'; evidence: Evidence[]; controls: ControlId[];
@@ -104,7 +106,7 @@ function humanVerdict(node: PlaybookNode, ctx: EvalContext): EvalOutput {
     verdict = err?.effectiveVerdict ?? 'suspicious'
     note = 'No upstream analysis; verdict comes from the recorded human decision'
   } else {
-    verdict = verdictFromStrength(strength, ctx.analysesRun)
+    verdict = verdictFromStrength(strength, ctx.cleanAnalyses ?? ctx.analysesRun)
     note = `Verdict follows evidence (strength ${strength.toFixed(2)})`
   }
   const correct = verdict === groundTruth || (verdict === 'suspicious' && groundTruth === 'malicious')
@@ -126,15 +128,25 @@ function containment(node: PlaybookNode): EvalOutput {
   return out({ controls, note: controls.length ? `Applies: ${controls.join(', ')}` : 'No controls enabled' })
 }
 
-/** A header or URL node counts as an analysis only if at least one of its checks is on. AI triage counts only when
- * its reading reached the node's threshold: an inconclusive reading is no analysis, so it can never help satisfy the
- * two analyses a benign verdict needs. */
-export function countsAsAnalysis(node: PlaybookNode, aiReading?: AiReading): boolean {
-  if (node.kind === 'aiTriage') return aiReading?.counted === true
-  if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
-    return Object.values(node.config).some((v) => v === true)
+/**
+ * How one step's result counts toward the verdict:
+ * - 'none': no analysis. A header or URL node with every check off, a non-analysis node, or an AI reading below the
+ *   node's threshold (inconclusive).
+ * - 'clean': an analysis that found nothing. Only clean analyses count toward the two a benign verdict needs.
+ * - 'flagged': an analysis that found something. A header or URL node with evidence, or an AI reading at or above the
+ *   threshold with a phishing or suspicious label, however weak. It never helps clear an email.
+ */
+export type AnalysisKind = 'none' | 'clean' | 'flagged'
+export function analysisKind(node: PlaybookNode, res: Pick<EvalOutput, 'evidence' | 'aiReading'>): AnalysisKind {
+  if (node.kind === 'aiTriage') {
+    if (res.aiReading?.counted !== true) return 'none'
+    return res.aiReading.label === 'benign' ? 'clean' : 'flagged'
   }
-  return false
+  if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
+    if (!Object.values(node.config).some((v) => v === true)) return 'none'
+    return res.evidence.some((e) => e.weight > 0) ? 'flagged' : 'clean'
+  }
+  return 'none'
 }
 
 /** Warns the user (reporter notice or org-wide warning) after a Malicious or Suspicious verdict; an all-clear goes
