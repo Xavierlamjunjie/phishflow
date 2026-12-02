@@ -1,17 +1,17 @@
 1
 00:00:00,000 --> 00:00:05,000
-PhishFlow: a phishing-response playbook
-raced against a documented case on one clock
+PhishFlow: a phishing-response simulator
+A correct verdict that arrives too late can still lose
 
 2
 00:00:05,000 --> 00:00:09,000
-SIMULATION · reconstructed case times
+SIMULATION · reconstruction of a 2016 U.S. campaign incident
 2016 workflow: IT replies "This is a legitimate email."
 
 3
 00:00:09,000 --> 00:00:14,000
-Simulated click at T+65
-→ mailbox collected at T+195: BREACH
+Modeled: free text, one approver, so the error repeats
+Simulated click T+65 → mailbox collected T+195: BREACH
 
 4
 00:00:14,000 --> 00:00:22,000
@@ -30,13 +30,13 @@ before anyone reported the email
 
 7
 00:00:35,000 --> 00:00:40,000
-Containment finishes at T+102:
-credentials reset, MFA enforced
+Managed account assumed: containment at T+102
+resets credentials, enforces MFA
 
 8
 00:00:40,000 --> 00:00:45,000
-Attacker login at T+120 is blocked,
-18 minutes after the controls went live. STOPPED
+Simulated login at T+120 is blocked: STOPPED
+The 18-min margin rests on a reconstructed delay
 
 9
 00:00:45,000 --> 00:00:51,000
