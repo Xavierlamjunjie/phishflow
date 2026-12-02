@@ -48,3 +48,50 @@ describe('AI triage inspector: label, threshold and agreement are separate facts
     expect(t).not.toMatch(/AI said|Not counted|Counted at|Agrees with the case|False positive/)
   })
 })
+
+describe('a second AI node reusing the same reading shows its effective contribution: adds 0', () => {
+  // Header and URL checks off, AI threshold 0.5, and a second AI node between the first and the verdict. The engine
+  // counts the 0.60 phishing reading once, so the verdict uses 0.60 (Suspicious), not 0.84 (Malicious).
+  const twoAi = (): Playbook => {
+    const p = structuredClone(PB)
+    for (const n of p.nodes) {
+      if (n.id === 'headers' || n.id === 'urls') for (const k of Object.keys(n.config)) n.config[k] = false
+      if (n.id === 'ai') n.config.threshold = 0.5
+    }
+    const ai = p.nodes.find((n) => n.id === 'ai')!
+    p.nodes.push({ ...structuredClone(ai), id: 'ai2', label: 'AI triage 2', position: { x: 0, y: 260 } })
+    p.edges.find((e) => e.id === 'e-ai-verdict')!.target = 'ai2'
+    p.edges.push({ id: 'e-ai2-verdict', source: 'ai2', target: 'verdict' })
+    return p
+  }
+  const reading = { ...AI, label: 'phishing' as const, score: 0.6 }
+  const render = (selectedNodeId: string) => {
+    const p = twoAi()
+    const out = simulate(p, CASE, 'assume-breach', reading) as ReplayResult
+    const html = renderToStaticMarkup(
+      <Inspector playbook={p} caseFile={CASE} selectedNodeId={selectedNodeId} output={out} clock={200} complete />,
+    )
+    return { out, t: html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ') }
+  }
+
+  it('the replay result stores the effective contribution of each AI step', () => {
+    const { out } = render('ai2')
+    expect(out.nodeResults.verdict.verdict).toBe('suspicious')
+    expect(out.nodeResults.ai.aiReading).toMatchObject({ counted: true, weight: 0.6 })
+    expect(out.nodeResults.ai2.aiReading).toMatchObject({ counted: true, weight: 0, alreadyCountedBy: 'ai' })
+    expect(out.nodeResults.ai2.evidence.map((e) => e.weight)).toEqual([0])
+  })
+  it('the second AI node reads "Already counted · adds 0", not a second 0.60 contribution', () => {
+    const { t } = render('ai2')
+    expect(t).toMatch(/Already counted by AI triage · adds 0/)
+    expect(t).not.toMatch(/Counted at weight 0\.60/)
+  })
+  it('the first AI node still reads as counted at its weight', () => {
+    expect(render('ai').t).toMatch(/Counted at weight 0\.60 \(threshold 0\.50 ?\)/)
+  })
+  it("the verdict's combined strength matches the engine: 0.60, not 0.84", () => {
+    const { t } = render('verdict')
+    expect(t).toMatch(/combined strength 0\.60/)
+    expect(t).not.toMatch(/0\.84/)
+  })
+})

@@ -67,7 +67,7 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       intakeChannel: null }
     // One replay has one AI input. Only the first AI triage step whose reading counts adds that reading's evidence
     // and analysis; a later AI step reusing the same reading is shown but not counted again.
-    let aiCounted = false
+    let aiCountedBy: string | null = null
     let t = scenario.reportedAtMin
     walkEnd = t
     const visited = new Set<string>()
@@ -82,13 +82,19 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       t = endMin
       walkEnd = Math.max(walkEnd, endMin)
       const countedAi = node.kind === 'aiTriage' && res.aiReading?.counted === true
-      const repeatAi = countedAi && aiCounted
-      if (countedAi) aiCounted = true
-      if (repeatAi) res = { ...res, note: `${res.note} · same AI reading as an earlier step, counted once` }
+      const repeatAi = countedAi && aiCountedBy !== null
+      if (countedAi && aiCountedBy === null) aiCountedBy = id
+      // A repeat stores its effective contribution (weight 0) in the result, so everything that reads the result
+      // (the verdict's evidence list and combined strength in the inspector) agrees with the engine.
+      if (repeatAi) {
+        res = { ...res, note: `${res.note} · same AI reading as an earlier step, counted once`,
+          evidence: res.evidence.map((e) => ({ ...e, text: `${e.text} · already counted, adds 0`, weight: 0 })),
+          aiReading: { ...res.aiReading!, weight: 0, alreadyCountedBy: aiCountedBy! } }
+      }
       const kind = repeatAi ? 'none' : analysisKind(node, res)
       if (kind !== 'none') ctx.analysesRun++
       if (kind === 'clean') ctx.cleanAnalyses = (ctx.cleanAnalyses ?? 0) + 1
-      if (!repeatAi) ctx.evidence.push(...res.evidence)
+      ctx.evidence.push(...res.evidence)
       for (const k of res.controls) controlTimes[k] = Math.min(controlTimes[k] ?? Infinity, endMin)
       if (res.verdict) ctx.verdict = res.verdict
       if (res.reply) replies.push({ tMin: endMin, kind: res.reply, nodeId: id })

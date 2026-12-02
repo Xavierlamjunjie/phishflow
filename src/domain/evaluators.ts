@@ -67,7 +67,10 @@ function urlAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
  * It describes one case only; it is not a measure of the AI's accuracy.
  */
 export interface AiReading { label: TriageResult['label']; score: number; threshold: number; counted: boolean;
-  weight: number; groundTruth: Verdict; agreement: 'agrees' | 'false-positive' | 'false-negative' }
+  weight: number; groundTruth: Verdict; agreement: 'agrees' | 'false-positive' | 'false-negative';
+  /** Set by the replay on a later AI step that reuses a reading an earlier step (this node id) already counted.
+   * Its weight is then 0: the same reading is counted once. */
+  alreadyCountedBy?: string }
 
 export function readAiTriage(node: PlaybookNode, ai: TriageResult, groundTruth: Verdict): AiReading {
   const threshold = typeof node.config.threshold === 'number' ? node.config.threshold : 0.7

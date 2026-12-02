@@ -674,7 +674,7 @@ function AnalysisConfig({ c }: { c: Ctx }) {
  * AI triage's result as three separate facts (Fix 2): what the AI said, whether it counted as evidence at this node's
  * threshold, and whether it agreed with this case. One case says nothing about the AI's accuracy, and the panel says so.
  */
-function AiReadingFacts({ a }: { a: AiReading }) {
+function AiReadingFacts({ a, countedByLabel }: { a: AiReading; countedByLabel?: string }) {
   const agree = a.agreement === 'agrees' ? <>Agrees with the case ({a.groundTruth})</>
     : a.agreement === 'false-positive' ? <>False positive: the case is {a.groundTruth}</>
     : <>False negative: the case is {a.groundTruth}</>
@@ -685,7 +685,9 @@ function AiReadingFacts({ a }: { a: AiReading }) {
         <dt className={term}>Label</dt>
         <dd className="text-ink">AI said <span className="font-mono">{a.label} {a.score.toFixed(2)}</span></dd>
         <dt className={term}>Evidence</dt>
-        <dd className="text-ink-2">{a.counted
+        <dd className="text-ink-2">{a.alreadyCountedBy
+          ? <>Already counted by {countedByLabel ?? 'an earlier AI step'} · adds <span className="font-mono">0</span></>
+          : a.counted
           ? <>Counted at weight <span className="font-mono">{a.weight.toFixed(2)}</span> (threshold <span className="font-mono">{a.threshold.toFixed(2)}</span>)</>
           : <>Not counted: below the <span className="font-mono">{a.threshold.toFixed(2)}</span> threshold, weight <span className="font-mono">0</span></>}</dd>
         <dt className={term}>Case</dt>
@@ -722,7 +724,8 @@ function AnalysisInspector({ c }: { c: Ctx }) {
       <Section title="Result and timing" right={<StepTimes look={look} start={r.startMin} end={r.endMin} dur={effectiveDuration(n)} />}>
         <div className="flex flex-col gap-2">
           <LookChip look={look} end={r.endMin} />
-          {resolved(look) && r.aiReading && <AiReadingFacts a={r.aiReading} />}
+          {resolved(look) && r.aiReading && <AiReadingFacts a={r.aiReading}
+            countedByLabel={c.playbook.nodes.find((x) => x.id === r.aiReading!.alreadyCountedBy)?.label} />}
         </div>
       </Section>
       {c.edit && <StepSettings n={n} edit={c.edit} />}
