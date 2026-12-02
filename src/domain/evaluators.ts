@@ -140,6 +140,16 @@ function containment(node: PlaybookNode): EvalOutput {
  *   threshold with a phishing or suspicious label, however weak. It never helps clear an email.
  */
 export type AnalysisKind = 'none' | 'clean' | 'flagged'
+
+/** The checks one analysis step runs, as stable ids ('headerAnalysis.checkReplyTo', 'aiTriage'). Two steps that run
+ * the same check inspect the same signal, so a clean result from the second adds no new analysis. */
+export function analysisChecks(node: PlaybookNode): string[] {
+  if (node.kind === 'aiTriage') return ['aiTriage']
+  if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
+    return Object.entries(node.config).filter(([, v]) => v === true).map(([k]) => `${node.kind}.${k}`)
+  }
+  return []
+}
 export function analysisKind(node: PlaybookNode, res: Pick<EvalOutput, 'evidence' | 'aiReading'>): AnalysisKind {
   if (node.kind === 'aiTriage') {
     if (res.aiReading?.counted !== true) return 'none'

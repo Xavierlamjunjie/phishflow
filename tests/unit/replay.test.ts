@@ -353,3 +353,49 @@ describe('only analyses that found nothing can clear an email, and one AI input 
     expect(verdictOf(r)).toBe('benign')
   })
 })
+
+describe('a repeated clean check counts once toward a benign verdict', () => {
+  // Header node(s) with given checks, URL checks off, AI below threshold (counts as nothing).
+  const pb = (headerChecks: string[][]) => {
+    const p = clone(improved)
+    for (const n of p.nodes) {
+      if (n.id === 'urls') for (const k of Object.keys(n.config)) n.config[k] = false
+      if (n.id === 'ai') n.config.threshold = 1
+    }
+    const headers = p.nodes.find((n) => n.id === 'headers')!
+    const setChecks = (n: typeof headers, on: string[]) => { for (const k of Object.keys(n.config)) n.config[k] = on.includes(k) }
+    setChecks(headers, headerChecks[0])
+    headerChecks.slice(1).forEach((on, i) => {
+      const id = `headers${i + 2}`
+      const copy = { ...structuredClone(headers), id, label: `Header analysis ${i + 2}` }
+      setChecks(copy, on)
+      p.nodes.push(copy)
+      const prev = i === 0 ? 'headers' : `headers${i + 1}`
+      const e = p.edges.find((x) => x.source === prev && x.target === 'urls')!
+      e.target = id
+      p.edges.push({ id: `e-${id}-urls`, source: id, target: 'urls' })
+    })
+    return p
+  }
+  const cachedAi = c.cachedAi as TriageResult
+
+  for (const s of ['historical', 'assume-breach']) {
+    it(`two identical clean Reply-To checks give the same result as one (${s})`, () => {
+      const one = run(pb([['checkReplyTo']]), s, cachedAi)
+      const two = run(pb([['checkReplyTo'], ['checkReplyTo']]), s, cachedAi)
+      expect(one.nodeResults.verdict.verdict).toBe('suspicious')
+      expect(two.nodeResults.verdict.verdict).toBe('suspicious')
+      expect(two.outcome.kind).toBe(one.outcome.kind)
+      expect(two.outcome.kind).toBe('stopped')
+    })
+  }
+  it('two different clean checks are still two analyses and can clear the email', () => {
+    // On this case DKIM is "none" and Reply-To matches, so both checks come back clean.
+    const r = run(pb([['checkReplyTo'], ['checkDkim']]), 'assume-breach', cachedAi)
+    expect(r.nodeResults.verdict.verdict).toBe('benign')
+  })
+  it('a repeated node that adds a new clean check counts', () => {
+    const r = run(pb([['checkReplyTo'], ['checkReplyTo', 'checkDkim']]), 'assume-breach', cachedAi)
+    expect(r.nodeResults.verdict.verdict).toBe('benign')
+  })
+})

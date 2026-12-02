@@ -1,4 +1,4 @@
-import { EVALUATORS, analysisKind, effectiveDuration, type AiReading, type EvalContext, type Reply } from './evaluators'
+import { EVALUATORS, analysisChecks, analysisKind, effectiveDuration, type AiReading, type EvalContext, type Reply } from './evaluators'
 import { findEntry, validatePlaybook, type GraphIssue } from './graph'
 import type {
   CaseFile, ControlId, Evidence, NodeStatus, Playbook, TriageResult, Verdict,
@@ -68,6 +68,9 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
     // One replay has one AI input. Only the first AI triage step whose reading counts adds that reading's evidence
     // and analysis; a later AI step reusing the same reading is shown but not counted again.
     let aiCountedBy: string | null = null
+    // Checks that already came back clean. A clean step counts toward Benign only if it adds a check not seen clean
+    // before: the same check twice inspects the same signal, so it is one analysis, not two.
+    const cleanChecks = new Set<string>()
     let t = scenario.reportedAtMin
     walkEnd = t
     const visited = new Set<string>()
@@ -93,7 +96,11 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       }
       const kind = repeatAi ? 'none' : analysisKind(node, res)
       if (kind !== 'none') ctx.analysesRun++
-      if (kind === 'clean') ctx.cleanAnalyses = (ctx.cleanAnalyses ?? 0) + 1
+      if (kind === 'clean') {
+        const fresh = analysisChecks(node).filter((k) => !cleanChecks.has(k))
+        for (const k of fresh) cleanChecks.add(k)
+        if (fresh.length > 0) ctx.cleanAnalyses = (ctx.cleanAnalyses ?? 0) + 1
+      }
       ctx.evidence.push(...res.evidence)
       for (const k of res.controls) controlTimes[k] = Math.min(controlTimes[k] ?? Infinity, endMin)
       if (res.verdict) ctx.verdict = res.verdict
