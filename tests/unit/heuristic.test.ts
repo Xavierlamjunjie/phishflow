@@ -36,7 +36,7 @@ describe('scoreEmail', () => {
     expect(r.reasons).toEqual([])
   })
   it('lookalike host detected', () => {
-    const r = scoreEmail(withHref('https://myaccount.google.com-securitysettingpage.tk/x'))
+    const r = scoreEmail(withHref('https://myaccount.google.com-security-alert.example/x'))
     expect(r.reasons.some(s => /lookalike/i.test(s))).toBe(true)
   })
   it('lookalike detected via expandedHref', () => {
@@ -56,7 +56,7 @@ describe('scoreEmail', () => {
     expect(flagged('https://login.microsoftonline.com/x')).toBe(false)
     expect(flagged('https://accounts.google.com/x')).toBe(false)
     expect(flagged('https://www.pineapple.com/x')).toBe(false)
-    expect(flagged('https://myaccount.google.com-securitysettingpage.tk/x')).toBe(true)
+    expect(flagged('https://myaccount.google.com-security-alert.example/x')).toBe(true)
     expect(flagged('https://paypal-login.example.tk/x')).toBe(true)
   })
   it('link text host differing from href host is flagged', () => {

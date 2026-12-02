@@ -20,7 +20,7 @@ const HARVEST = 'Sandbox detonation found a credential harvest page'
 
 describe('I3: URL analysis summary from the evidence present', () => {
   it('all three findings, with the lookalike TLD from the evidence, within the line budget', () => {
-    const s = url([SHORT, LOOK('myaccount.google.com-securitysettingpage.tk'), HARVEST])
+    const s = url([SHORT, LOOK('google.com-signin-check.tk'), HARVEST])
     expect(s).toMatch(/lookalike \.tk/)
     expect(s).toMatch(/harvest/)
     expect(s).not.toMatch(/bit\.ly/)
