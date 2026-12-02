@@ -77,7 +77,7 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       const endMin = t + effectiveDuration(node)
       t = endMin
       walkEnd = Math.max(walkEnd, endMin)
-      if (countsAsAnalysis(node)) ctx.analysesRun++
+      if (countsAsAnalysis(node, res.aiReading)) ctx.analysesRun++
       ctx.evidence.push(...res.evidence)
       for (const k of res.controls) controlTimes[k] = Math.min(controlTimes[k] ?? Infinity, endMin)
       if (res.verdict) ctx.verdict = res.verdict

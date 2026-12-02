@@ -233,3 +233,62 @@ describe('a verdict is not a warning until a reply reaches the user', () => {
     expect(r.nodeResults.notify.controls).toEqual(['userWarned'])
   })
 })
+
+describe('an inconclusive AI reading never helps a benign verdict', () => {
+  const cachedAi = c.cachedAi as TriageResult
+  // Reply-To check only (no evidence on this case), URL checks off, AI threshold 1.00 so the cached 0.98 phishing
+  // score counts as no evidence. With placeholder, the AI step is swapped for a URL node with every check off and
+  // the same 2-minute duration, so both runs have identical timing and no AI evidence.
+  const weakPlaybook = (placeholder: boolean) => {
+    const p = clone(improved)
+    for (const n of p.nodes) {
+      if (n.id === 'headers') for (const k of Object.keys(n.config)) n.config[k] = k === 'checkReplyTo'
+      if (n.id === 'urls') for (const k of Object.keys(n.config)) n.config[k] = false
+      if (n.id === 'ai') {
+        n.config = { ...n.config, threshold: 1 }
+        if (placeholder) {
+          n.kind = 'urlAnalysis'
+          n.config = { expandShorteners: false, lookalikeCheck: false, detonate: false }
+        }
+      }
+    }
+    return p
+  }
+  const summary = (r: ReplayResult) => ({
+    verdict: r.nodeResults.verdict.verdict, verdictEnd: r.nodeResults.verdict.endMin, outcome: r.outcome,
+    attack: r.events.filter((e) => e.side === 'attack').map((e) => [e.stepId, e.tMin, e.status]),
+  })
+
+  for (const s of ['historical', 'assume-breach']) {
+    it(`below-threshold AI gives the same replay as a no-evidence placeholder of equal duration (${s})`, () => {
+      const withAi = run(weakPlaybook(false), s, cachedAi)
+      const without = run(weakPlaybook(true), s, cachedAi)
+      expect(withAi.nodeResults.ai.aiReading).toMatchObject({ counted: false, weight: 0 })
+      expect(withAi.nodeResults.ai.endMin).toBe(without.nodeResults.ai.endMin)
+      expect(withAi.nodeResults.verdict.verdict).toBe('suspicious')
+      expect(summary(withAi)).toEqual(summary(without))
+      expect(withAi.outcome.kind).toBe('stopped')
+    })
+  }
+  it('a conclusive AI reading at or above the threshold still counts as an analysis', () => {
+    const p = weakPlaybook(false)
+    p.nodes.find((n) => n.id === 'ai')!.config.threshold = 0.7
+    const r = run(p, 'assume-breach', { ...cachedAi, label: 'benign', score: 0.9 })
+    expect(r.nodeResults.ai.aiReading).toMatchObject({ counted: true, weight: 0 })
+    expect(r.nodeResults.verdict.verdict).toBe('benign')
+  })
+  it('shipped outcomes, stop steps and times hold with cached and heuristic triage', () => {
+    for (const a of [cachedAi, ai]) {
+      for (const s of ['historical', 'assume-breach']) {
+        expect(run(actual, s, a).outcome.kind).toBe('breach')
+      }
+      const hist = run(improved, 'historical', a)
+      expect(hist.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'click' })
+      expect(tOf(hist, 'click')).toBe(107)
+      const ab = run(improved, 'assume-breach', a)
+      expect(ab.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'attackerLogin' })
+      expect(tOf(ab, 'attackerLogin')).toBe(120)
+      expect(ab.nodeResults.contain.endMin).toBe(102)
+    }
+  })
+})

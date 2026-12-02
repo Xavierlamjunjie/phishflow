@@ -126,9 +126,11 @@ function containment(node: PlaybookNode): EvalOutput {
   return out({ controls, note: controls.length ? `Applies: ${controls.join(', ')}` : 'No controls enabled' })
 }
 
-/** A header or URL node counts as an analysis only if at least one of its checks is on. AI triage always counts. */
-export function countsAsAnalysis(node: PlaybookNode): boolean {
-  if (node.kind === 'aiTriage') return true
+/** A header or URL node counts as an analysis only if at least one of its checks is on. AI triage counts only when
+ * its reading reached the node's threshold: an inconclusive reading is no analysis, so it can never help satisfy the
+ * two analyses a benign verdict needs. */
+export function countsAsAnalysis(node: PlaybookNode, aiReading?: AiReading): boolean {
+  if (node.kind === 'aiTriage') return aiReading?.counted === true
   if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
     return Object.values(node.config).some((v) => v === true)
   }
