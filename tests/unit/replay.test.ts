@@ -3,7 +3,7 @@ import podesta from '../../src/cases/podesta-2016.json'
 import actual from '../../src/playbooks/actual-2016.json'
 import improved from '../../src/playbooks/improved-credential-phish.json'
 import { scoreEmail } from '../../src/domain/heuristic'
-import { simulate, CONTROL_LABEL, type ReplayResult } from '../../src/domain/replay'
+import { simulate, replayReachesAi, CONTROL_LABEL, type ReplayResult } from '../../src/domain/replay'
 import { analysisChecks, analysisKind } from '../../src/domain/evaluators'
 import { parsePlaybook } from '../../src/domain/playbookIO'
 import type { CaseFile, Playbook, PlaybookNode, TriageResult } from '../../src/domain/types'
@@ -485,5 +485,37 @@ describe('a warning that stops the click is the only control credited', () => {
   it('improved / assume breach: Containment still blocks the login', () => {
     const r = run(improved, 'assume-breach', cachedAi)
     expect(st(r, 'contain')).toBe('caught')
+  })
+})
+
+describe('whether a replay reaches an AI triage step', () => {
+  // The AI step stays on the canvas but nothing routes to it: URL analysis goes straight to the Human verdict.
+  const disconnected = () => {
+    const p = clone(improved)
+    p.edges = p.edges.filter((e) => e.source !== 'ai' && e.target !== 'ai')
+    p.edges.push({ id: 'e-urls-verdict', source: 'urls', target: 'verdict' })
+    return p
+  }
+  for (const s of ['historical', 'assume-breach']) {
+    it(`the improved playbook reaches its AI step (${s})`, () => {
+      expect(replayReachesAi(clone(improved), c, s)).toBe(true)
+    })
+    it(`a playbook with no AI step does not (${s})`, () => {
+      expect(replayReachesAi(clone(actual), c, s)).toBe(false)
+    })
+    it(`an AI step nothing routes to is not reached, and the replay result does not depend on the AI (${s})`, () => {
+      const p = disconnected()
+      expect(replayReachesAi(p, c, s)).toBe(false)
+      const a = run(p, s, { label: 'phishing', score: 0.99, reasons: [], attackTags: [], provider: 'heuristic' })
+      const b = run(p, s, { label: 'benign', score: 0.99, reasons: [], attackTags: [], provider: 'heuristic' })
+      expect(a.nodeResults.ai.status).toBe('not-reached')
+      expect(a.outcome).toEqual(b.outcome)
+      expect(a.events).toEqual(b.events)
+    })
+  }
+  it('a broken graph reaches nothing', () => {
+    const p = clone(improved)
+    p.edges.push({ id: 'loop', source: 'lessons', target: 'intake' })
+    expect(replayReachesAi(p, c, 'historical')).toBe(false)
   })
 })

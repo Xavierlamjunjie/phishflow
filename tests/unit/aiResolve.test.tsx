@@ -177,3 +177,20 @@ describe('Live AI is asked only when the playbook has an AI triage step', () => 
     expect(S().replay.ai?.triage.provider).toBe('claude-code')
   })
 })
+
+describe('Live AI is asked only when the replay reaches an AI triage step', () => {
+  it('an AI step nothing routes to never sends the case email to the bridge', async () => {
+    const fetchFn = vi.fn(async () => ok(liveBody))
+    vi.stubGlobal('fetch', fetchFn)
+    const p = base()
+    p.edges = p.edges.filter((e) => e.source !== 'ai' && e.target !== 'ai')
+    p.edges.push({ id: 'e-urls-verdict', source: 'urls', target: 'verdict' })
+    S().setPlaybook(p)
+    S().setAiMode('live')
+    await S().runReplay()
+    expect(fetchFn).not.toHaveBeenCalled()
+    const out = S().replay.output
+    expect(out?.ok && out.nodeResults.ai.status).toBe('not-reached')
+    expect(S().replay.ai).toBeNull()
+  })
+})

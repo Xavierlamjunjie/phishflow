@@ -28,6 +28,21 @@ export function replayEnd(output: ReplayOutput | null | undefined): number {
   return Math.max(...output.events.map((e) => e.tMin))
 }
 
+/** A triage input for a probe run; no step reads it unless the probe reaches an AI triage step. */
+const PROBE_AI: TriageResult = { label: 'benign', score: 0, reasons: [], attackTags: [], provider: 'heuristic' }
+
+/**
+ * Whether replaying this playbook reaches an AI triage step (false for a graph that cannot replay). Exact, not a
+ * guess: until a replay reaches an AI step, no AI evidence has entered the walk, so the route it takes cannot depend
+ * on the AI. A probe with any triage input therefore reaches an AI step exactly when the real replay does.
+ */
+export function replayReachesAi(p: Playbook, c: CaseFile, scenarioId: string): boolean {
+  const ai = p.nodes.filter((n) => n.kind === 'aiTriage')
+  if (ai.length === 0) return false
+  const probe = simulate(p, c, scenarioId, PROBE_AI)
+  return probe.ok && ai.some((n) => probe.nodeResults[n.id].startMin !== null)
+}
+
 const BLOCKING = new Set<GraphIssue['code']>(['no-entry', 'multiple-entries', 'cycle', 'dangling-edge'])
 
 export const CONTROL_LABEL: Record<ControlId, string> = {

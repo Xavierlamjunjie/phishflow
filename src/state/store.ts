@@ -1,6 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { NODE_TYPES } from '../domain/nodeTypes'
-import { replayEnd, simulate, type ReplayOutput } from '../domain/replay'
+import { replayEnd, replayReachesAi, simulate, type ReplayOutput } from '../domain/replay'
 import { fallbackTriage, resolveTriage, type AiMode, type ResolvedTriage } from '../ai/provider'
 import type { CaseFile, NodeKind, Playbook, PlaybookEdge, PlaybookNode, Verdict } from '../domain/types'
 import caseJson from '../cases/podesta-2016.json'
@@ -457,15 +457,16 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       set({ replay: { ...start.replay, resolving: true, playing: false } })
       // I7: whatever happens, resolving clears and nothing rejects; an error is reported for a toast.
       try {
-        // No AI triage step: the AI takes no part, so nothing is sent to the bridge and no AI is recorded for the
-        // replay. simulate still takes a triage input; with no AI step it is never read.
-        const usesAi = playbook.nodes.some((n) => n.kind === 'aiTriage')
+        // The replay reaches no AI triage step (none on the canvas, or none the route gets to): the AI takes no part,
+        // so nothing is sent to the bridge and no AI is recorded for the replay. simulate still takes a triage input;
+        // no step reads it.
+        const usesAi = replayReachesAi(playbook, caseFile, scenarioId)
         const ai = usesAi ? await get().resolveAi() : null
         const now = get()
         // The graph, scenario or AI mode changed while the AI resolved: this result would be stale. A move only
         // (R24) is not a change; simulate the current playbook so the result matches what is on screen.
         if (!sameGraph(now.playbook, playbook) || now.scenarioId !== scenarioId || now.aiMode !== aiMode || gen !== aiGen) return
-        const output = simulate(now.playbook, caseFile, scenarioId, ai?.triage ?? fallbackTriage(caseFile, 'No AI triage step').triage)
+        const output = simulate(now.playbook, caseFile, scenarioId, ai?.triage ?? fallbackTriage(caseFile, 'AI triage step not reached').triage)
         set({
           replay: { ...now.replay, output, ai, resolving: false,
             clockMin: output.ok ? 0 : CLOCK_READY, playing: output.ok && opts?.play !== false },
