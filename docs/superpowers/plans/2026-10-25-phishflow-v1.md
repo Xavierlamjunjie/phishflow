@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Local only. Never add a git remote, never push. Commit locally after every task.
-- Windows 11, project path contains spaces (`D:\X School\Y2T1\AI proj`). Every script and test must work from that path.
+- Windows 11, the local checkout path contains spaces. Every script and test must work from a path with spaces.
 - Node 22.16 / npm 10.9. Python is not a dependency.
 - **Dependency pinning:** for every npm package, install the newest version published **at least 14 days before** the install date, and write it to `package.json` as an exact version (no `^` or `~`). Use `npm view <pkg> time --json` to check dates.
 - No Anthropic API key, no direct Anthropic API calls, never read Claude Code credential files. AI only via `claude -p` through the bridge (§2 anti-goals, §6).

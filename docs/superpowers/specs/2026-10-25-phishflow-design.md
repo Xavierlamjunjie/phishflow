@@ -53,7 +53,7 @@ The project is **local only**. It never goes on GitHub or any host. The owner sh
 
 ## 3. Constraints
 
-- **OS:** Windows 11. Paths contain spaces (`D:\X School\Y2T1\AI proj`). All scripts must handle that.
+- **OS:** Windows 11. The local checkout path contains spaces. All scripts must handle that.
 - **Runtime:** Node 22.16, npm 10.9. Python 3.10 is present but **not** required by the app.
 - **Claude Code:** v2.1.310 installed and logged in with the owner's Pro plan. Calls count against Pro usage limits.
 - **Git:** local repo initialised. Never add a remote. Never push.

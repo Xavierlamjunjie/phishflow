@@ -21,7 +21,7 @@ Codex applies only the diff Claude approved, runs the applicable project checks,
 
 ## Checks before reporting
 
-Run all of these from `D:\X School\Y2T1\AI proj` and report the real output, with test counts:
+Run all of these from the repository root and report the real output, with test counts:
 
 - `npm test`
 - `npm run typecheck`
@@ -69,7 +69,7 @@ Never report done while any of them fails. If a failure was there before you sta
 
 ## Windows
 
-- The project path contains spaces: `D:\X School\Y2T1\AI proj`. Quote every path in shell commands. Scripts and tests must work from that path.
+- The local checkout path contains spaces. Quote every path in shell commands. Scripts and tests must work from a path with spaces.
 - Node 22, npm 10. Python is not a dependency. Do not add one.
 - If you start a dev server for a screenshot, stop it afterwards. Stop `npm run dev` with Ctrl+C. Killing it from outside can leave the `tsx` bridge process alive on port 8787, so check and kill it.
 
