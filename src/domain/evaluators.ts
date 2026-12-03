@@ -1,4 +1,5 @@
 import { combineEvidence, verdictFromStrength } from './evidence'
+import { NODE_TYPES } from './nodeTypes'
 import type {
   CaseFile, ControlId, Evidence, Fact, NodeKind, PlaybookNode, Provenance, TriageResult, Verdict,
 } from './types'
@@ -30,18 +31,18 @@ function headerAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   const { email, signals } = ctx.caseFile
   const c = node.config
   const evidence: Evidence[] = []
-  const add = (text: string, weight: number, provenance: Provenance) =>
-    evidence.push({ nodeId: node.id, text, weight, provenance })
+  const add = (flag: string, text: string, weight: number, provenance: Provenance) =>
+    evidence.push({ nodeId: node.id, text, weight, provenance, check: `headerAnalysis.${flag}` })
   const auth = (flag: string, name: string, weight: number, fact: Fact<'pass' | 'fail' | 'none'>) => {
-    if (c[flag] === true && fact.value === 'fail') add(`${name} ${fact.value}`, weight, fact.provenance)
+    if (c[flag] === true && fact.value === 'fail') add(flag, `${name} ${fact.value}`, weight, fact.provenance)
   }
   auth('checkSpf', 'SPF', 0.3, email.auth.spf)
   auth('checkDkim', 'DKIM', 0.25, email.auth.dkim)
   auth('checkDmarc', 'DMARC', 0.3, email.auth.dmarc)
   if (c.checkDisplayName === true && signals.displayNameMismatch)
-    add('Display name does not match sender address', 0.3, 'reconstructed')
+    add('checkDisplayName', 'Display name does not match sender address', 0.3, 'reconstructed')
   if (c.checkReplyTo === true && signals.replyToMismatch)
-    add('Reply-To differs from sender address', 0.2, 'reconstructed')
+    add('checkReplyTo', 'Reply-To differs from sender address', 0.2, 'reconstructed')
   return analysis(evidence, 'No header problems found')
 }
 
@@ -50,14 +51,14 @@ function urlAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   const c = node.config
   const evidence: Evidence[] = []
   const expanded = email.links.find((l) => l.expandedHref)?.expandedHref
-  const add = (text: string, weight: number, provenance: Provenance) =>
-    evidence.push({ nodeId: node.id, text, weight, provenance })
+  const add = (flag: string, text: string, weight: number, provenance: Provenance) =>
+    evidence.push({ nodeId: node.id, text, weight, provenance, check: `urlAnalysis.${flag}` })
   if (c.expandShorteners === true && signals.linkShortener)
-    add('Link uses a URL shortener', 0.2, 'reconstructed')
+    add('expandShorteners', 'Link uses a URL shortener', 0.2, 'reconstructed')
   if (c.lookalikeCheck === true && signals.lookalikeDomain)
-    add(`Lookalike domain: ${signals.lookalikeDomain}`, 0.6, expanded?.provenance ?? 'reconstructed')
+    add('lookalikeCheck', `Lookalike domain: ${signals.lookalikeDomain}`, 0.6, expanded?.provenance ?? 'reconstructed')
   if (c.detonate === true && signals.credentialHarvestPage)
-    add('Sandbox detonation found a credential harvest page', 0.7, 'reconstructed')
+    add('detonate', 'Sandbox detonation found a credential harvest page', 0.7, 'reconstructed')
   return analysis(evidence, 'No URL problems found')
 }
 
@@ -142,11 +143,15 @@ function containment(node: PlaybookNode): EvalOutput {
 export type AnalysisKind = 'none' | 'clean' | 'flagged'
 
 /** The checks one analysis step runs, as stable ids ('headerAnalysis.checkReplyTo', 'aiTriage'). Two steps that run
- * the same check inspect the same signal, so a clean result from the second adds no new analysis. */
+ * the same check inspect the same signal, so a clean result from the second adds no new analysis. Only the step
+ * type's own switches (its boolean defaults in NODE_TYPES) are checks: an imported playbook can carry other settings,
+ * and those check nothing. */
 export function analysisChecks(node: PlaybookNode): string[] {
   if (node.kind === 'aiTriage') return ['aiTriage']
   if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
-    return Object.entries(node.config).filter(([, v]) => v === true).map(([k]) => `${node.kind}.${k}`)
+    const own = NODE_TYPES[node.kind].defaultConfig
+    return Object.keys(own).filter((k) => typeof own[k] === 'boolean' && node.config[k] === true)
+      .map((k) => `${node.kind}.${k}`)
   }
   return []
 }
@@ -156,7 +161,7 @@ export function analysisKind(node: PlaybookNode, res: Pick<EvalOutput, 'evidence
     return res.aiReading.label === 'benign' ? 'clean' : 'flagged'
   }
   if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
-    if (!Object.values(node.config).some((v) => v === true)) return 'none'
+    if (analysisChecks(node).length === 0) return 'none'
     return res.evidence.some((e) => e.weight > 0) ? 'flagged' : 'clean'
   }
   return 'none'

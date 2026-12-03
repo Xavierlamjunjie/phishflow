@@ -44,7 +44,10 @@ export function timelineRows(playbook: Playbook, F: ReplayFacts, ai: TriageResul
         // Controls that went live after the chain had already stopped had nothing left to race.
         : stopEvent && stopEvent.tMin <= r.endMin!
           ? `nothing left to prevent · the attack chain stopped at ${t(stopEvent.tMin)}`
-          : controlText(r.note)
+          // A warning stopped the chain: the click these controls would have raced was never attempted.
+          : R.outcome.warnedAt !== undefined
+            ? `not tested · the user was warned at ${t(R.outcome.warnedAt)} and never clicked`
+            : controlText(r.note)
       rows.push({ tMin: d.at, lane: phase, nodeId: n.id, code: codeOf[n.id], status: r.status, order: 10_000 + i,
         text: `${n.label} result: ${how}` })
       return

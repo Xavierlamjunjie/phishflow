@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import improved from '../../src/playbooks/improved-credential-phish.json'
+import actual from '../../src/playbooks/actual-2016.json'
 import { useAppStore } from '../../src/state/store'
 import { ReplayControls, aiResultText, bridgePillText } from '../../src/ui/TopBar'
 import type { Playbook } from '../../src/domain/types'
@@ -151,5 +152,28 @@ describe('I7: runReplay never leaves resolving set and never rejects', () => {
     await expect(S().runReplay()).resolves.toBeUndefined()
     expect(S().replay.resolving).toBe(false)
     expect(S().replayError?.message).toMatch(/boom/)
+  })
+})
+
+describe('Live AI is asked only when the playbook has an AI triage step', () => {
+  it('a playbook with no AI triage step never sends the case email to the bridge', async () => {
+    const fetchFn = vi.fn(async () => ok(liveBody))
+    vi.stubGlobal('fetch', fetchFn)
+    S().setPlaybook(structuredClone(actual) as unknown as Playbook)
+    S().setAiMode('live')
+    await S().runReplay()
+    expect(fetchFn).not.toHaveBeenCalled()
+    expect(S().replay.output?.ok).toBe(true)
+    // No AI took part: nothing is recorded as the replay's AI, so Compare and the AI pill still ask for their own.
+    expect(S().replay.ai).toBeNull()
+    expect(S().lastAi).toBeNull()
+  })
+  it('a playbook with an AI triage step still asks the bridge in live mode', async () => {
+    const fetchFn = vi.fn(async () => ok(liveBody))
+    vi.stubGlobal('fetch', fetchFn)
+    S().setAiMode('live')
+    await S().runReplay()
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(S().replay.ai?.triage.provider).toBe('claude-code')
   })
 })

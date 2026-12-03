@@ -73,6 +73,9 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
     // Checks that already came back clean. A clean step counts toward Benign only if it adds a check not seen clean
     // before: the same check twice inspects the same signal, so it is one analysis, not two.
     const cleanChecks = new Set<string>()
+    // Checks that already produced a finding, and the step that found it. The same check finding the same thing
+    // again is one piece of evidence, not two: a repeat is shown but adds 0.
+    const foundBy = new Map<string, string>()
     let t = scenario.reportedAtMin
     walkEnd = t
     const visited = new Set<string>()
@@ -103,6 +106,15 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
         for (const k of fresh) cleanChecks.add(k)
         if (fresh.length > 0) ctx.cleanAnalyses = (ctx.cleanAnalyses ?? 0) + 1
       }
+      // After the analysis kind is decided: a step that found something again is still a step that found something.
+      if (res.evidence.some((e) => e.check !== undefined && e.weight > 0 && foundBy.has(e.check))) {
+        res = { ...res, evidence: res.evidence.map((e) => {
+          const first = e.check !== undefined && e.weight > 0 ? foundBy.get(e.check) : undefined
+          return first === undefined ? e
+            : { ...e, text: `${e.text} · already found by ${nodeById.get(first)!.label}, adds 0`, weight: 0 }
+        }) }
+      }
+      for (const e of res.evidence) if (e.check !== undefined && e.weight > 0 && !foundBy.has(e.check)) foundBy.set(e.check, id)
       ctx.evidence.push(...res.evidence)
       for (const k of res.controls) controlTimes[k] = Math.min(controlTimes[k] ?? Infinity, endMin)
       if (res.verdict) ctx.verdict = res.verdict
@@ -147,8 +159,9 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
     if (i >= clickIdx && clickTime === null) {
       events.push({ tMin: neverClickTime, side: 'attack', status: 'prevented', stepId: s.id, attackId: s.attackId,
         text: `${s.label}: never happens, a warning reached the user` })
+      // Only the warning stopped this: the user never tried the click, so no other control was tested against it.
       prevented = { stepId: s.id, t: neverClickTime, neverClicked: true,
-        controls: s.preventedBy.filter((k) => (controlTimes[k] ?? Infinity) <= neverClickTime) }
+        controls: (['userWarned'] as ControlId[]).filter((k) => (controlTimes[k] ?? Infinity) <= neverClickTime) }
       break
     }
     const ts = i < clickIdx ? 0 : s.id === 'click' ? clickTime! : clickTime! + (s.afterClickMin ?? 0)

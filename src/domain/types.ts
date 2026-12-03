@@ -36,5 +36,7 @@ export interface CaseFile { schemaVersion: 1; id: string; title: string; date: s
   recordedHumanError: { verdictText: Fact<string>; effectiveVerdict: Verdict } | null;
   cachedAi: TriageResult | null; historicalTimeline: Array<{ label: string; fact: Fact<string> }> }
 
-export interface Evidence { nodeId: string; text: string; weight: number; provenance: Provenance }
+/** check: the analysis check that produced this finding ('urlAnalysis.lookalikeCheck'), when there is one. The replay
+ * counts a finding from the same check once. */
+export interface Evidence { nodeId: string; text: string; weight: number; provenance: Provenance; check?: string }
 export type NodeStatus = 'caught' | 'neutral' | 'missed' | 'too-late' | 'not-reached';

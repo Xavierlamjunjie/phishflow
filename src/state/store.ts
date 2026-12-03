@@ -457,12 +457,15 @@ export const useAppStore: UseBoundStore<StoreApi<AppState>> = create<AppState>()
       set({ replay: { ...start.replay, resolving: true, playing: false } })
       // I7: whatever happens, resolving clears and nothing rejects; an error is reported for a toast.
       try {
-        const ai = await get().resolveAi()
+        // No AI triage step: the AI takes no part, so nothing is sent to the bridge and no AI is recorded for the
+        // replay. simulate still takes a triage input; with no AI step it is never read.
+        const usesAi = playbook.nodes.some((n) => n.kind === 'aiTriage')
+        const ai = usesAi ? await get().resolveAi() : null
         const now = get()
         // The graph, scenario or AI mode changed while the AI resolved: this result would be stale. A move only
         // (R24) is not a change; simulate the current playbook so the result matches what is on screen.
         if (!sameGraph(now.playbook, playbook) || now.scenarioId !== scenarioId || now.aiMode !== aiMode || gen !== aiGen) return
-        const output = simulate(now.playbook, caseFile, scenarioId, ai.triage)
+        const output = simulate(now.playbook, caseFile, scenarioId, ai?.triage ?? fallbackTriage(caseFile, 'No AI triage step').triage)
         set({
           replay: { ...now.replay, output, ai, resolving: false,
             clockMin: output.ok ? 0 : CLOCK_READY, playing: output.ok && opts?.play !== false },

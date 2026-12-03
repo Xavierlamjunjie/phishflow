@@ -457,7 +457,10 @@ function ResponseInspector({ c }: { c: RCtx }) {
   const waitsOnVerdict = !F.chainOver() && F.racedSteps(r.controls).some((s) => F.stepTime(s.id) === null && F.stepAt(s.id) !== null)
   const upcoming = F.chainOver() ? [] : raced.filter((x) => x.at > F.clock && x.at >= (r.endMin ?? 0))
   const next = started ? upcoming[0] : undefined
-  const ahead = live ? raced.filter((x) => r.endMin !== null && x.at >= r.endMin) : []
+  // A warning that stopped the chain means the user never tried the click: no step from then on was attempted, so
+  // there is no lead time to measure against it.
+  const warnedAt = F.result.outcome.warnedAt
+  const ahead = live ? raced.filter((x) => r.endMin !== null && x.at >= r.endMin && (warnedAt === undefined || x.at < warnedAt)) : []
   // Only steps that actually happened: a step the defence prevented never reached the user (T14).
   const before = live
     ? raced.filter((x) => r.endMin !== null && x.at < r.endMin && F.shown(x.at) && F.stepEvent(x.s.id)?.status === 'happened')
@@ -512,6 +515,7 @@ function ResponseInspector({ c }: { c: RCtx }) {
           <p className="mt-1 text-xs text-ink-2">
             {look === 'pending' && <PendingOutcome F={F} next={next} waitsOnVerdict={waitsOnVerdict} />}
             {look === 'caught' && stop && <>Caught at <T m={stop.tMin} strong />: {controlText(stop.text)}.</>}
+            {look === 'neutral' && warnedAt !== undefined && <>Not tested. A warning reached the user at <T m={warnedAt} strong />, so the link click was never attempted.</>}
             {look === 'too-late' && d.stepId && <>Too late to prevent {F.stepById(d.stepId).label} (<T m={F.stepAt(d.stepId)!} />). {labels(r.controls)} went live at <T m={r.endMin!} />, {mins(r.endMin! - F.stepAt(d.stepId)!)} after it.</>}
             {(look === 'running' || look === 'waiting') && <>No outcome until the controls are live and the attack step they race is attempted.</>}
             {look === 'not-reached' && <>{controlText(r.note) || 'The token never reached this step.'}</>}

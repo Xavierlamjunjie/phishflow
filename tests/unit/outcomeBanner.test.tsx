@@ -8,6 +8,8 @@ import { simulate, type ReplayResult } from '../../src/domain/replay'
 import type { CaseFile, Playbook } from '../../src/domain/types'
 import { OutcomeBanner } from '../../src/ui/OutcomeBanner'
 import { replayFacts } from '../../src/ui/replayFacts'
+import { timelineRows } from '../../src/ui/Timeline'
+import { Inspector } from '../../src/ui/Inspector'
 
 const CASE = caseJson as unknown as CaseFile
 const PB = improved as unknown as Playbook
@@ -47,5 +49,29 @@ describe('outcome banner: each deciding control at its own time', () => {
     expect(R.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'attackerLogin' })
     expect(t).toMatch(/Credentials reset T\+102 · MFA enforced T\+110/)
     expect(t).not.toMatch(/Credentials reset \+ MFA enforced/)
+  })
+})
+
+describe('historical: the timeline and inspector credit only the warning, like the banner', () => {
+  const R = simulate(PB, CASE, 'historical', AI) as ReplayResult
+  const F = replayFacts(CASE, R, 107, true, 'historical')
+  const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+  it('the Containment result row says it was not tested, never that it prevented the click', () => {
+    const rows = timelineRows(PB, F, AI, Object.fromEntries(PB.nodes.map((n) => [n.id, n.id]))).map((r) => r.text)
+    expect(rows).toContain('Containment result: not tested · the user was warned at T+107 and never clicked')
+    expect(rows.join('\n')).not.toMatch(/Link click prevented/)
+  })
+  for (const id of ['contain', 'notify']) {
+    it(`the ${id} inspector gives no lead time before a click that was never attempted`, () => {
+      const t = plain(renderToStaticMarkup(<Inspector playbook={PB} caseFile={CASE} selectedNodeId={id} output={R} clock={107}
+        complete scenarioId="historical" onUpdate={() => {}} />))
+      expect(t).not.toMatch(/before the link click/)
+      expect(t).not.toMatch(/Control lead time/)
+    })
+  }
+  it('the Containment inspector says the warning, not its controls, stopped the chain', () => {
+    const t = plain(renderToStaticMarkup(<Inspector playbook={PB} caseFile={CASE} selectedNodeId="contain" output={R} clock={107}
+      complete scenarioId="historical" onUpdate={() => {}} />))
+    expect(t).toMatch(/Not tested\. A warning reached the user at T\+107 , so the link click was never attempted\./)
   })
 })

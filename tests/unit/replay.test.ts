@@ -4,7 +4,9 @@ import actual from '../../src/playbooks/actual-2016.json'
 import improved from '../../src/playbooks/improved-credential-phish.json'
 import { scoreEmail } from '../../src/domain/heuristic'
 import { simulate, CONTROL_LABEL, type ReplayResult } from '../../src/domain/replay'
-import type { CaseFile, Playbook, TriageResult } from '../../src/domain/types'
+import { analysisChecks, analysisKind } from '../../src/domain/evaluators'
+import { parsePlaybook } from '../../src/domain/playbookIO'
+import type { CaseFile, Playbook, PlaybookNode, TriageResult } from '../../src/domain/types'
 
 const c = podesta as unknown as CaseFile
 const ai = scoreEmail(c.email)
@@ -397,5 +399,91 @@ describe('a repeated clean check counts once toward a benign verdict', () => {
   it('a repeated node that adds a new clean check counts', () => {
     const r = run(pb([['checkReplyTo'], ['checkReplyTo', 'checkDkim']]), 'assume-breach', cachedAi)
     expect(r.nodeResults.verdict.verdict).toBe('benign')
+  })
+})
+
+describe('a repeated finding counts once toward the verdict', () => {
+  // Header checks off, AI below threshold; a URL step with the given checks, then a second URL step.
+  const pb = (first: string[], second: string[]) => {
+    const p = clone(improved)
+    const setChecks = (n: Playbook['nodes'][number], on: string[]) => { for (const k of Object.keys(n.config)) n.config[k] = on.includes(k) }
+    for (const n of p.nodes) {
+      if (n.id === 'headers') setChecks(n, [])
+      if (n.id === 'ai') n.config.threshold = 1
+    }
+    const urls = p.nodes.find((n) => n.id === 'urls')!
+    setChecks(urls, first)
+    const copy = { ...structuredClone(urls), id: 'urls2', label: 'URL analysis 2' }
+    setChecks(copy, second)
+    p.nodes.push(copy)
+    p.edges.find((e) => e.source === 'urls' && e.target === 'ai')!.target = 'urls2'
+    p.edges.push({ id: 'e-urls2-ai', source: 'urls2', target: 'ai' })
+    return p
+  }
+  const cachedAi = c.cachedAi as TriageResult
+
+  it('one lookalike finding gives strength 0.60 (suspicious)', () => {
+    const r = run(pb(['lookalikeCheck'], []), 'historical', cachedAi)
+    expect(r.nodeResults.verdict.verdict).toBe('suspicious')
+    expect(r.nodeResults.verdict.note).toContain('strength 0.60')
+  })
+  it('the same lookalike finding from a second step adds 0 and does not make the verdict malicious', () => {
+    const r = run(pb(['lookalikeCheck'], ['lookalikeCheck']), 'historical', cachedAi)
+    expect(r.nodeResults.verdict.verdict).toBe('suspicious')
+    expect(r.nodeResults.verdict.note).toContain('strength 0.60')
+    const repeat = r.nodeResults.urls2.evidence
+    expect(repeat).toHaveLength(1)
+    expect(repeat[0].weight).toBe(0)
+    expect(repeat[0].text).toContain('already found by URL analysis, adds 0')
+    expect(r.nodeResults.urls.evidence[0].weight).toBe(0.6)
+  })
+  it('a different finding from a second step still adds its weight', () => {
+    const r = run(pb(['lookalikeCheck'], ['detonate']), 'historical', cachedAi)
+    expect(r.nodeResults.verdict.verdict).toBe('malicious')
+    expect(r.nodeResults.verdict.note).toContain('strength 0.88')
+  })
+})
+
+describe('settings a step type does not define never count as checks', () => {
+  const header = (config: PlaybookNode['config']): PlaybookNode =>
+    ({ id: 'h', kind: 'headerAnalysis', label: 'Header analysis', position: { x: 0, y: 0 }, durationMin: 5, attackTags: [], config })
+
+  it('only the step type\'s own switches are checks', () => {
+    expect(analysisChecks(header({ checkReplyTo: true, madeUpCheck: true }))).toEqual(['headerAnalysis.checkReplyTo'])
+    expect(analysisChecks(header({ madeUpCheck: true }))).toEqual([])
+  })
+  it('a step with only unknown settings switched on is no analysis', () => {
+    expect(analysisKind(header({ madeUpCheck: true }), { evidence: [] })).toBe('none')
+  })
+  it('an imported playbook with an unknown setting cannot reach the two clean analyses a Benign verdict needs', () => {
+    const p = clone(improved)
+    for (const n of p.nodes) {
+      if (n.id === 'urls') for (const k of Object.keys(n.config)) n.config[k] = false
+      if (n.id === 'ai') n.config.threshold = 1
+    }
+    const headers = p.nodes.find((n) => n.id === 'headers')!
+    for (const k of Object.keys(headers.config)) headers.config[k] = k === 'checkReplyTo'
+    p.nodes.push({ ...structuredClone(headers), id: 'headers2', label: 'Header analysis 2', config: { madeUpCheck: true } })
+    p.edges.find((e) => e.source === 'headers' && e.target === 'urls')!.target = 'headers2'
+    p.edges.push({ id: 'e-headers2-urls', source: 'headers2', target: 'urls' })
+    const imported = parsePlaybook(JSON.stringify(p))
+    if (!imported.ok) throw new Error(imported.error)
+    expect(imported.playbook.nodes.find((n) => n.id === 'headers2')!.config).toEqual({ madeUpCheck: true })
+    const r = run(imported.playbook, 'assume-breach', c.cachedAi as TriageResult)
+    expect(r.nodeResults.verdict.verdict).toBe('suspicious')
+  })
+})
+
+describe('a warning that stops the click is the only control credited', () => {
+  const cachedAi = c.cachedAi as TriageResult
+  it('improved / historical: the user never clicked, so Containment is not credited with preventing the click', () => {
+    const r = run(improved, 'historical', cachedAi)
+    expect(r.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'click', warnedAt: 107 })
+    expect(st(r, 'notify')).toBe('caught')
+    expect(st(r, 'contain')).toBe('neutral')
+  })
+  it('improved / assume breach: Containment still blocks the login', () => {
+    const r = run(improved, 'assume-breach', cachedAi)
+    expect(st(r, 'contain')).toBe('caught')
   })
 })
