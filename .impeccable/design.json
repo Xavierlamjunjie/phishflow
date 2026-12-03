@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-28T14:20:09.148Z",
+  "generatedAt": "2026-12-03T02:21:32.212Z",
   "title": "Design System: PhishFlow",
   "extensions": {
     "colorMeta": {
@@ -519,12 +519,20 @@
       "css": ".ds-btn-primary{background:var(--pf-accent);color:var(--pf-text-on-accent);height:28px;padding:0 10px;border:0;border-radius:var(--pf-radius-control);font:620 13px/18px var(--pf-font-sans);transition:background var(--pf-dur-fast) var(--pf-ease-out)}.ds-btn-primary:hover{background:var(--pf-accent-hover)}.ds-btn-primary:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:2px}"
     },
     {
-      "name": "Outline Button",
+      "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Save, Load, Export SOP.",
-      "html": "<button class=\"ds-btn-outline\">Export SOP</button>",
-      "css": ".ds-btn-outline{background:transparent;color:var(--pf-text-primary);height:28px;padding:0 10px;border:1px solid var(--pf-border-strong);border-radius:var(--pf-radius-control);font:520 13px/18px var(--pf-font-sans)}.ds-btn-outline:hover{background:var(--pf-surface-hover)}.ds-btn-outline:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:2px}"
+      "description": "Step. Cell carbon fill, bone text.",
+      "html": "<button class=\"ds-btn-secondary\">Step</button>",
+      "css": ".ds-btn-secondary{background:var(--pf-surface-raised);color:var(--pf-text-primary);height:28px;padding:0 10px;border:0;border-radius:var(--pf-radius-control);font:520 13px/18px var(--pf-font-sans);transition:background var(--pf-dur-fast) var(--pf-ease-out)}.ds-btn-secondary:hover{background:var(--pf-surface-hover)}.ds-btn-secondary:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost-hover",
+      "description": "Reset, Compare and the File menu. Transparent until hovered.",
+      "html": "<button class=\"ds-btn-ghost\">Compare</button>",
+      "css": ".ds-btn-ghost{background:transparent;color:var(--pf-text-secondary);height:28px;padding:0 10px;border:0;border-radius:var(--pf-radius-control);font:520 13px/18px var(--pf-font-sans);transition:background var(--pf-dur-fast) var(--pf-ease-out),color var(--pf-dur-fast) var(--pf-ease-out)}.ds-btn-ghost:hover{background:var(--pf-surface-hover);color:var(--pf-text-primary)}.ds-btn-ghost:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:2px}"
     },
     {
       "name": "Input",
@@ -546,16 +554,30 @@
       "name": "Playbook Node",
       "kind": "custom",
       "refersTo": "node",
-      "description": "Phase band on top, status footer at the bottom.",
-      "html": "<div class=\"ds-node\"><div class=\"ds-band\"><span>Detection &amp; Analysis</span><span class=\"ds-code\">DA-03</span></div><div class=\"ds-body\">Human verdict</div><div class=\"ds-foot\"><span>MISSED</span><span class=\"ds-code\">T+65</span></div></div>",
-      "css": ".ds-node{width:216px;background:var(--pf-surface-raised);border:1px solid var(--pf-status-missed-line);border-radius:var(--pf-radius-node);overflow:hidden;color:var(--pf-text-primary);font-family:var(--pf-font-sans)}.ds-band{display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 8px;background:var(--pf-phase-da-wash);color:var(--pf-phase-da);border-bottom:1px solid var(--pf-phase-da-line);font:620 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em;text-transform:uppercase}.ds-body{padding:6px 8px 8px;font:620 14px/20px var(--pf-font-sans)}.ds-foot{display:flex;justify-content:space-between;align-items:center;height:24px;padding:0 8px;background:var(--pf-status-missed-wash);color:var(--pf-status-missed);border-top:1px solid var(--pf-status-missed-line);font:720 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em}.ds-code{font-family:var(--pf-font-mono);font-weight:420;letter-spacing:0;text-transform:none;color:var(--pf-text-tertiary)}"
+      "description": "Signature cell: phase band on top, title and summary, technique cells, status footer (icon + word + case time) at the bottom.",
+      "html": "<div class=\"ds-node\"><div class=\"ds-band\"><span>Detection &amp; Analysis</span><span class=\"ds-code\">DA-05</span></div><div class=\"ds-title\"><span>Human verdict</span><span class=\"ds-code\">25m</span></div><div class=\"ds-summary\">Forced choice · 2 approvers</div><div class=\"ds-foot\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/></svg><span>Caught</span><span class=\"ds-code ds-time\">T+087</span></div></div>",
+      "css": ".ds-node{display:flex;flex-direction:column;width:216px;height:124px;background:var(--pf-surface-raised);border:1px solid var(--pf-status-caught-line);border-radius:var(--pf-radius-node);overflow:hidden;color:var(--pf-text-primary);font-family:var(--pf-font-sans)}.ds-band{display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 8px;background:var(--pf-phase-da-wash);color:var(--pf-phase-da);border-bottom:1px solid var(--pf-phase-da-line);font:620 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em;text-transform:uppercase}.ds-title{display:flex;justify-content:space-between;align-items:baseline;padding:6px 8px 0;font:620 14px/20px var(--pf-font-sans)}.ds-summary{padding:2px 8px 0;color:var(--pf-text-secondary);font:420 12px/16px var(--pf-font-sans)}.ds-foot{display:flex;align-items:center;gap:6px;margin-top:auto;height:24px;padding:0 8px;background:var(--pf-status-caught-wash);color:var(--pf-status-caught);border-top:1px solid var(--pf-status-caught-line);font:620 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em;text-transform:uppercase}.ds-time{margin-left:auto}.ds-code{font:420 11px/14px var(--pf-font-mono);letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums slashed-zero;color:var(--pf-text-tertiary)}"
     },
     {
       "name": "Attack-chain cell",
       "kind": "custom",
-      "description": "One ATT&CK step in the race strip (signature move).",
-      "html": "<div class=\"ds-step\"><span class=\"ds-id\">T1078 · T+120</span><span>Login blocked</span></div>",
-      "css": ".ds-step{display:flex;flex-direction:column;gap:2px;width:128px;padding:8px;background:var(--pf-status-caught-wash);box-shadow:inset 0 -2px 0 var(--pf-status-caught-line);color:var(--pf-text-primary);font:620 12px/16px var(--pf-font-sans)}.ds-id{color:var(--pf-status-caught);font:420 11px/14px var(--pf-font-mono)}"
+      "description": "One ATT&CK step in the race strip (signature move). Line one: status icon, technique ID, case time. Line two: what happened.",
+      "html": "<div class=\"ds-step\"><span class=\"ds-step-id\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/></svg><span>T1078</span><span class=\"ds-step-t\">T+120</span></span><span>Login blocked</span></div>",
+      "css": ".ds-step{display:flex;flex-direction:column;justify-content:center;gap:2px;width:168px;height:56px;padding:0 10px;background:var(--pf-status-caught-wash);box-shadow:inset 0 -2px 0 var(--pf-status-caught-line);color:var(--pf-text-primary);font:620 12px/16px var(--pf-font-sans)}.ds-step-id{display:flex;align-items:center;gap:6px;color:var(--pf-status-caught);font:420 11px/14px var(--pf-font-mono);font-variant-numeric:tabular-nums slashed-zero}.ds-step-t{margin-left:auto;color:var(--pf-text-secondary)}"
+    },
+    {
+      "name": "Outcome Banner",
+      "kind": "custom",
+      "description": "At completion the strip's last cell widens into the banner: icon, outcome word, and the deciding step and control with their times.",
+      "html": "<div class=\"ds-outcome\" role=\"status\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/></svg><span class=\"ds-outcome-word\">Stopped</span><span class=\"ds-outcome-why\"><span>Login attempt blocked <span class=\"ds-mono\">T+120</span></span><span class=\"ds-outcome-ctl\">Credentials reset + MFA enforced <span class=\"ds-mono\">T+102</span></span></span></div>",
+      "css": ".ds-outcome{display:flex;align-items:center;gap:10px;width:448px;height:56px;padding:0 12px;background:var(--pf-status-caught-wash);box-shadow:inset 0 -2px 0 var(--pf-status-caught-line);color:var(--pf-status-caught);font-family:var(--pf-font-sans)}.ds-outcome-word{font:720 28px/32px var(--pf-font-sans);font-stretch:112%;letter-spacing:.02em;text-transform:uppercase}.ds-outcome-why{display:flex;flex-direction:column;margin-left:4px;color:var(--pf-text-primary);font:420 12px/16px var(--pf-font-sans);white-space:nowrap}.ds-outcome-ctl{color:var(--pf-text-secondary)}.ds-mono{font-family:var(--pf-font-mono);font-variant-numeric:tabular-nums slashed-zero}"
+    },
+    {
+      "name": "Timeline Row",
+      "kind": "custom",
+      "description": "One 23px row of the incident timeline: case time, lane, event, node code, status. Control time and result time are separate rows.",
+      "html": "<div class=\"ds-row\" tabindex=\"0\"><span class=\"ds-mono\">T+102</span><span class=\"ds-lane\"><span class=\"ds-sq\"></span>Defence CER</span><span class=\"ds-text\">Containment: controls applied · Reset, revoke, MFA, block, purge</span><span class=\"ds-mono ds-dim\">CER-01</span><span class=\"ds-status\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>Applied</span></div>",
+      "css": ".ds-row{display:grid;grid-template-columns:52px 96px minmax(0,1fr) 72px 92px;align-items:center;gap:8px;height:23px;padding:0 12px;border-bottom:1px solid var(--pf-border-subtle);background:var(--pf-surface-shell);color:var(--pf-text-primary);font:420 12px/16px var(--pf-font-sans)}.ds-row:hover{background:var(--pf-surface-hover)}.ds-row:focus-visible{outline:2px solid var(--pf-focus-ring);outline-offset:-2px}.ds-lane{display:flex;align-items:center;gap:6px;color:var(--pf-phase-cer);font:620 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em;text-transform:uppercase}.ds-sq{width:8px;height:8px;border-radius:1px;background:var(--pf-phase-cer)}.ds-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-dim{color:var(--pf-text-tertiary)}.ds-status{display:flex;align-items:center;gap:4px;color:var(--pf-pending);font:620 11px/14px var(--pf-font-sans);font-stretch:84%;letter-spacing:.04em;text-transform:uppercase}.ds-mono{font-family:var(--pf-font-mono);font-variant-numeric:tabular-nums slashed-zero}"
     }
   ],
   "narrative": {
