@@ -21,8 +21,12 @@ export interface CaseLink {
 export interface CaseEmail { from: Fact<string>; replyTo?: Fact<string>; returnPath?: Fact<string>;
   subject: Fact<string>; body: Fact<string>; links: CaseLink[];
   auth: { spf: Fact<'pass' | 'fail' | 'none'>; dkim: Fact<'pass' | 'fail' | 'none'>; dmarc: Fact<'pass' | 'fail' | 'none'> } }
-export interface CaseSignals { linkShortener: boolean; lookalikeDomain: string | null; displayNameMismatch: boolean;
+/** displayNameMismatch: null when the evidence neither establishes nor rules out a mismatch (unverified). The check
+ * then produces no finding and does not count as a clean analysis. */
+export interface CaseSignals { linkShortener: boolean; lookalikeDomain: string | null; displayNameMismatch: boolean | null;
   replyToMismatch: boolean; credentialHarvestPage: boolean; mfaEnabled: boolean }
+/** A signal the sources cannot establish, why, and the source that says so. */
+export interface UnverifiedSignal { signal: keyof CaseSignals; reason: string; source?: string }
 export interface AttackStep { id: string; label: string; attackId: string; preventedBy: ControlId[]; final?: boolean;
   afterClickMin?: number }               // steps after the click are timed relative to it
 export type ClickRule = { mode: 'onBenignVerdict'; delayMin: number } | { mode: 'fixed'; atMin: number };
@@ -34,7 +38,8 @@ export interface CaseFile { schemaVersion: 1; id: string; title: string; date: s
   attackChain: AttackStep[];            // in order; exactly one step has id 'click'
   scenarios: Scenario[];
   recordedHumanError: { verdictText: Fact<string>; effectiveVerdict: Verdict } | null;
-  cachedAi: TriageResult | null; historicalTimeline: Array<{ label: string; fact: Fact<string> }> }
+  cachedAi: TriageResult | null; historicalTimeline: Array<{ label: string; fact: Fact<string> }>;
+  unverified?: UnverifiedSignal[] }
 
 /** check: the analysis check that produced this finding ('urlAnalysis.lookalikeCheck'), when there is one. The replay
  * counts a finding from the same check once. */

@@ -65,9 +65,10 @@ describe.each([true, false])('C1 reveal rule in the inspector (editable=%s), imp
       if (r.startMin === null || r.startMin > 50) expect(text, n.id).not.toMatch(TIME)
       else expect(text, n.id).toMatch(/until T\+60/) // URL analysis is running
     }
-    // Containment's evidence: header analysis finished at T+50 (3 items); URL analysis and AI triage have not.
-    expect(render('contain', 50, editable).text).toMatch(/\b3 items\b/)
-    expect(render('verdict', 50, editable).text).toMatch(/\b3 items\b/)
+    // Containment's evidence: header analysis finished at T+50 (2 items: SPF and DMARC fail; the display-name
+    // mismatch is unverified on this case, so it is no finding); URL analysis and AI triage have not.
+    expect(render('contain', 50, editable).text).toMatch(/\b2 items\b/)
+    expect(render('verdict', 50, editable).text).toMatch(/\b2 items\b/)
     // URL analysis is running: none of its findings show.
     expect(render('urls', 50, editable).html).not.toMatch(/data-testid="evidence-item"/)
   })
@@ -84,7 +85,7 @@ describe.each([true, false])('C1 reveal rule in the inspector (editable=%s), imp
     const v = render('verdict', 101, editable).text
     expect(v).toMatch(/Caught Malicious/)
     expect(v).not.toMatch(/reached the user/)
-    expect(v).toMatch(/\b7 items\b/)
+    expect(v).toMatch(/\b6 items\b/)
   })
 
   it('T+105: Containment is live and pending; lead time and "Controls applied" appear', () => {

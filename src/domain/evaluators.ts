@@ -12,7 +12,10 @@ export interface EvalContext { caseFile: CaseFile; evidence: Evidence[]; verdict
 /** What reaches the user when this step finishes: a warning, an all-clear, or (undefined) nothing. */
 export type Reply = 'warning' | 'all-clear'
 export interface EvalOutput { status: 'caught' | 'neutral' | 'missed'; evidence: Evidence[]; controls: ControlId[];
-  verdict?: Verdict; note: string; reply?: Reply; aiReading?: AiReading }
+  verdict?: Verdict; note: string; reply?: Reply; aiReading?: AiReading;
+  /** Checks that ran but could not be evaluated, because the case leaves their signal unverified (check ids as in
+   * analysisChecks). They produce no finding and never count as a clean analysis. */
+  unverified?: string[] }
 
 export function effectiveDuration(node: PlaybookNode): number {
   return node.kind === 'humanVerdict' && node.config.twoPersonApproval === true
@@ -39,11 +42,14 @@ function headerAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
   auth('checkSpf', 'SPF', 0.3, email.auth.spf)
   auth('checkDkim', 'DKIM', 0.25, email.auth.dkim)
   auth('checkDmarc', 'DMARC', 0.3, email.auth.dmarc)
-  if (c.checkDisplayName === true && signals.displayNameMismatch)
+  if (c.checkDisplayName === true && signals.displayNameMismatch === true)
     add('checkDisplayName', 'Display name does not match sender address', 0.3, 'reconstructed')
   if (c.checkReplyTo === true && signals.replyToMismatch)
     add('checkReplyTo', 'Reply-To differs from sender address', 0.2, 'reconstructed')
-  return analysis(evidence, 'No header problems found')
+  const unverified = c.checkDisplayName === true && signals.displayNameMismatch === null
+    ? ['headerAnalysis.checkDisplayName'] : []
+  if (unverified.length === 0) return analysis(evidence, 'No header problems found')
+  return { ...analysis(evidence, 'No header problems found · display name not verified'), unverified }
 }
 
 function urlAnalysis(node: PlaybookNode, ctx: EvalContext): EvalOutput {
@@ -155,13 +161,17 @@ export function analysisChecks(node: PlaybookNode): string[] {
   }
   return []
 }
-export function analysisKind(node: PlaybookNode, res: Pick<EvalOutput, 'evidence' | 'aiReading'>): AnalysisKind {
+/** The checks a step's result can speak for: its checks minus those the case leaves unverified. */
+export function verifiedChecks(node: PlaybookNode, res: Pick<EvalOutput, 'unverified'>): string[] {
+  return analysisChecks(node).filter((k) => !res.unverified?.includes(k))
+}
+export function analysisKind(node: PlaybookNode, res: Pick<EvalOutput, 'evidence' | 'aiReading' | 'unverified'>): AnalysisKind {
   if (node.kind === 'aiTriage') {
     if (res.aiReading?.counted !== true) return 'none'
     return res.aiReading.label === 'benign' ? 'clean' : 'flagged'
   }
   if (node.kind === 'headerAnalysis' || node.kind === 'urlAnalysis') {
-    if (analysisChecks(node).length === 0) return 'none'
+    if (verifiedChecks(node, res).length === 0) return 'none'
     return res.evidence.some((e) => e.weight > 0) ? 'flagged' : 'clean'
   }
   return 'none'

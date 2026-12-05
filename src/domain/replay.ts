@@ -1,4 +1,4 @@
-import { EVALUATORS, analysisChecks, analysisKind, effectiveDuration, type AiReading, type EvalContext, type Reply } from './evaluators'
+import { EVALUATORS, analysisKind, verifiedChecks, effectiveDuration, type AiReading, type EvalContext, type Reply } from './evaluators'
 import { findEntry, validatePlaybook, type GraphIssue } from './graph'
 import type {
   CaseFile, ControlId, Evidence, NodeStatus, Playbook, TriageResult, Verdict,
@@ -117,7 +117,7 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       const kind = repeatAi ? 'none' : analysisKind(node, res)
       if (kind !== 'none') ctx.analysesRun++
       if (kind === 'clean') {
-        const fresh = analysisChecks(node).filter((k) => !cleanChecks.has(k))
+        const fresh = verifiedChecks(node, res).filter((k) => !cleanChecks.has(k))
         for (const k of fresh) cleanChecks.add(k)
         if (fresh.length > 0) ctx.cleanAnalyses = (ctx.cleanAnalyses ?? 0) + 1
       }

@@ -40,7 +40,7 @@
   "signals": {
     "linkShortener": true,
     "lookalikeDomain": "myaccount.google.com-securitysettingpage.tk",
-    "displayNameMismatch": true,
+    "displayNameMismatch": null,
     "replyToMismatch": false,
     "credentialHarvestPage": true,
     "mfaEnabled": false
@@ -72,5 +72,8 @@
     { "label": "IT helpdesk reply also advises changing the password and turning on two-factor authentication", "fact": { "value": "Paraphrased advice; the exact wording is not quoted here", "provenance": "reconstructed" } },
     { "label": "Shortened link clicked", "fact": { "value": "Bitly statistics showed the link was clicked twice in March 2016", "provenance": "sourced", "source": "https://www.vice.com/en/article/how-hackers-broke-into-john-podesta-and-colin-powells-gmail-accounts/" } },
     { "label": "IT staffer later says the reply should have read illegitimate", "fact": { "value": "December 2016 reporting on the typo", "provenance": "sourced", "source": "https://www.thestranger.com/uncategorized/the-typo-that-killed-america-24744794/" } }
+  ],
+  "unverified": [
+    { "signal": "displayNameMismatch", "reason": "The case stores no display name, and the original headers were not available to the published technical analysis: the only published copy of the email is quoted inside a forwarded message. A display-name mismatch is therefore unverified, and the replay records no finding for it.", "source": "https://www.p3isys.com/p3isys-tech-blog/153-podestahack" }
   ]
 }

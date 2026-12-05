@@ -124,10 +124,10 @@ describe('replayFacts: clock-gated facts (DESIGN.md reveal rule)', () => {
     const f = replayFacts(CASE, run(), -1)
     expect(PB.nodes.every((n) => f.nodeLook(n.id) === 'waiting')).toBe(true)
   })
-  it('evidence the human verdict weighed: everything before it on the path (7 items)', () => {
+  it('evidence the human verdict weighed: everything before it on the path (6 items; no display-name finding on this case)', () => {
     const r = run()
     const kind = (id: string) => PB.nodes.find((n) => n.id === id)?.kind
-    expect(evidenceBefore(r, kind, 'verdict')).toHaveLength(7)
+    expect(evidenceBefore(r, kind, 'verdict')).toHaveLength(6)
     expect(evidenceBefore(r, kind, 'contain')).toEqual(evidenceBefore(r, kind, 'verdict'))
   })
 })
