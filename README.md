@@ -27,7 +27,7 @@ Open [PhishFlow on localhost](http://localhost:5173). The browser app runs with 
 
 1. **Historical.** The recipient waits for a reply from IT. Open **2016 actual workflow** and replay it. IT calls the email legitimate, the recipient clicks, and the attacker collects the mailbox. Open the **Improved credential-phish playbook** and replay the same scenario. The simulated analyst records a malicious verdict at T+87. The warning reaches the recipient at T+107, and they never click.
 2. **Assume breach.** The recipient clicks at T+10 and enters their password before the report reaches IT. In the improved playbook, containment takes effect at T+102 and blocks the login attempt at T+120. Password reset and multifactor authentication (MFA) are the controls that stop the login in this run.
-3. **Change one setting.** In **Assume breach**, select **Containment**, change its duration from 15 to 34 minutes, and replay. Containment takes effect at T+121. The attacker logs in at T+120, but the replay stops mailbox collection at T+140. Both runs end in **STOPPED**, so check which events actually happened.
+3. **Change one setting.** In **Assume breach**, select **Containment**, change its duration from 15 to 34 minutes, and replay. Containment takes effect at T+121. The attacker logs in at T+120, but the replay stops mailbox collection at T+140. The first run ends in **STOPPED**. This one ends in **CONTAINED**, because the attacker got into the account before the controls took effect.
 
 ![Assume breach replay showing the early click, the blocked login, and the containment timeline.](docs/screenshots/improved-stopped.png)
 

@@ -186,7 +186,7 @@ describe('applyProposal', () => {
 describe('compareRuns', () => {
   const modified = run(applyProposal(improved(), slowContainment()))
 
-  it('shows the account access that two STOPPED outcomes hide (containment 15 to 34 minutes)', () => {
+  it('shows the account access behind a STOPPED and a CONTAINED outcome (containment 15 to 34 minutes)', () => {
     expect(base.nodeResults.contain.endMin).toBe(102)
     expect(compareRuns(base, modified, CASE, 'attackerLogin')).toEqual({
       baseline: {
@@ -195,7 +195,7 @@ describe('compareRuns', () => {
         prevented: [{ stepId: 'attackerLogin', tMin: 120, controls: ['credentialsReset', 'mfaEnforced'] }],
       },
       modified: {
-        outcome: 'stopped', stoppedAtStepId: 'mailboxCollection', furthest: { stepId: 'attackerLogin', tMin: 120 },
+        outcome: 'contained', stoppedAtStepId: 'mailboxCollection', furthest: { stepId: 'attackerLogin', tMin: 120 },
         happened: [{ stepId: 'delivered', tMin: 0 }, { stepId: 'click', tMin: 10 },
           { stepId: 'credentialsEntered', tMin: 12 }, { stepId: 'attackerLogin', tMin: 120 }],
         prevented: [{ stepId: 'mailboxCollection', tMin: 140, controls: ['sessionsRevoked', 'credentialsReset'] }],

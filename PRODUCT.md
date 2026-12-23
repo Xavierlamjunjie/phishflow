@@ -40,7 +40,7 @@ Real SOAR tools run playbooks. PhishFlow **replays history against one**. It tak
 - **Node kinds (9):** report intake, header analysis, URL analysis, AI triage, human verdict, decision, containment, user notification, lessons learned. Each one gets its phase from `src/domain/nodeTypes.ts`.
 - **NIST phases (3):** `detection-analysis`, `containment-eradication-recovery`, `post-incident`.
 - **Node result states (5)** (`NodeStatus`): `caught`, `neutral`, `missed`, `too-late`, `not-reached`. The fixed meanings are green, grey, red, amber and dim. Every state also has an icon, so colour is never the only signal.
-- **Replay outcomes:** BREACH or STOPPED, each with a one-line reason.
+- **Replay outcomes:** BREACH, CONTAINED (stopped only after the attacker had logged in) or STOPPED, each with a one-line reason.
 - **AI provenance** is shown on the triage node: `claude-code`, `cached` or `heuristic`. Case facts are `sourced` (with URL) or `reconstructed`, and reconstructed values carry a visible "reconstructed for simulation" marker.
 - Local only. No network at demo time. **Fonts and assets must work offline** (self-hosted with `@fontsource`, never a CDN).
 - Stack: Vite, React 19, Tailwind v4, shadcn/ui, `@xyflow/react` 12, lucide-react.

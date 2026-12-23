@@ -119,7 +119,7 @@ describe('improved playbook without AI evidence: outcomes on the corrected evide
     expect(t).toMatch(/Credentials reset \+ MFA enforced T\+102/)
   })
 
-  it('assume breach with 34-minute containment: login succeeds at T+120, mailbox collection blocked at T+140, STOPPED', () => {
+  it('assume breach with 34-minute containment: login succeeds at T+120, mailbox collection blocked at T+140, CONTAINED', () => {
     const p = improvedWithoutAi(34)
     const r = run(p, 'assume-breach')
     expect(r.nodeResults.verdict.verdict).toBe('malicious')
@@ -131,9 +131,11 @@ describe('improved playbook without AI evidence: outcomes on the corrected evide
       { step: 'attackerLogin', t: 120, status: 'happened' },
       { step: 'mailboxCollection', t: 140, status: 'prevented' },
     ])
-    expect(r.outcome).toMatchObject({ kind: 'stopped', stoppedAtStepId: 'mailboxCollection' })
+    expect(r.outcome).toMatchObject({ kind: 'contained', stoppedAtStepId: 'mailboxCollection' })
     const t = bannerText(p, r, 'assume-breach')
-    expect(t).toMatch(/Stopped/i)
+    expect(t).toMatch(/Contained/i)
+    expect(t).not.toMatch(/Stopped/i)
+    expect(t).toMatch(/Attacker logged in T\+120/)
     expect(t).toMatch(/Mailbox collection blocked T\+140/)
     expect(t).not.toMatch(/Login attempt blocked/)
   })

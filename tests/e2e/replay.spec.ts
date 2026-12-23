@@ -148,17 +148,21 @@ test('moving a node during a replay keeps the results (R24)', async ({ page }) =
   await expect(page.getByTestId('state-chip')).toHaveText('Paused')
 })
 
-for (const width of [1280, 1440, 1600]) {
-  test(`the outcome banner shows its whole reason with 34-minute containment at ${width} wide`, async ({ page }) => {
+const BANNERS = [
+  { min: 15, end: 'T+120', lines: ['STOPPED', 'Login attempt blocked T+120', 'Credentials reset + MFA enforced T+102'] },
+  { min: 34, end: 'T+140', lines: ['CONTAINED', 'Attacker logged in T+120', 'Mailbox collection blocked T+140'] },
+]
+for (const width of [1280, 1440, 1600]) for (const { min, end, lines } of BANNERS) {
+  test(`the outcome banner shows its whole reason with ${min}-minute containment at ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await pickScenario(page, /Assume breach/)
     await node(page, 'contain').click()
     const duration = page.getByTestId('duration-input')
-    await duration.fill('34')
+    await duration.fill(String(min))
     await duration.press('Tab')
-    await stepTo(page, 'T+140')
-    await expect(banner(page)).toContainText('Mailbox collection blocked T+140')
-    await expect(banner(page)).toContainText('Sessions revoked + Credentials reset T+121')
+    await stepTo(page, end)
+    const shown = await banner(page).innerText()
+    for (const line of lines) expect(shown).toContain(line)
     // The right edge of the longest text must stay inside the banner, with some padding left.
     const room = await banner(page).evaluate((el) => {
       const right = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().right }

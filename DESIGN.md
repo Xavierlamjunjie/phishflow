@@ -202,7 +202,7 @@ Restrained ground, committed semantics: neutrals tinted warm, with every saturat
 | `too-late` | `status-too-late*`, amber | `ClockAlert` | TOO LATE |
 | `not-reached` | `status-not-reached`, tertiary ink; **dashed** `-line`; no wash | `CircleDashed` | NOT REACHED |
 
-Outcome banners alias these: BREACH uses `missed`, STOPPED uses `caught`.
+Outcome banners alias these: BREACH uses `missed`, CONTAINED uses `too-late` (the chain was stopped, but only after the attacker had logged in), STOPPED uses `caught`.
 
 ### Execution states (not results)
 - **Running** (`running`, `-wash`, aliases of bone signal): the node the token is in. `Timer` icon, RUNNING, `until T+107`.
@@ -264,7 +264,7 @@ Text needs 4.5:1. Meaningful lines and outlines need 3:1. Every pair passes.
 **Character:** Archivo is a grotesque from print headlines, and its width axis does the work a second family would otherwise do. It runs condensed for column headers, normal for reading, and wide only for the outcome word. Red Hat Mono is calm and narrow. Mono appears only where the content is data (case-clock times `T+072`, technique IDs `T1566.002`, node codes `DA-03`, durations, scores, domains), never as "techy" decoration.
 
 ### Hierarchy
-- **Outcome** (720, 28/32px, width 112%, uppercase, +0.02em): BREACH / STOPPED, and nowhere else.
+- **Outcome** (720, 28/32px, width 112%, uppercase, +0.02em): BREACH / CONTAINED / STOPPED, and nowhere else.
 - **Headline** (620, 20/26px): the outcome reason and dialog titles.
 - **Title** (620, 16/22px): the playbook name and panel titles.
 - **Node title** (620, 14/20px): node labels and inspector field values.
@@ -389,7 +389,7 @@ A full-width row of cells under the top bar: a label cell (`--pf-strip-label-w` 
   - Never ran: `not-reached`, label **"Not reached"** at every width (the full step name is the tooltip), and no time.
   - Still ahead of the clock: **scheduled**, `Hourglass`, tertiary ink, `border-strong` rule, its scheduled time and present-tense label.
 - **Next-attack box** (`--pf-strip-next-w` 268px), during replay: a NEXT ATTACK band label, then the event name, its scheduled time and the countdown (`Attacker logs in · T+120 · in 15 min`). **Nothing else**; the list of controls belongs in the inspector.
-- **Outcome banner** (`--pf-strip-outcome-w` 448px), at completion: the box widens into the banner. **Settled (owner-approved):** the outcome banner *is* the widened last cell of the strip; there is no canvas overlay, so it never covers a node. It shows the status icon (24px), the outcome word in the outcome type (STOPPED in `caught` ink, BREACH in `missed` ink), and the reason in two lines naming the deciding step and control with their times. For improved + assume-breach: "Login attempt blocked T+120" / "Credentials reset + MFA enforced T+102". The engine's `outcome.reason` is the tooltip. All values come from `simulate()`.
+- **Outcome banner** (`--pf-strip-outcome-w` 448px), at completion: the box widens into the banner. **Settled (owner-approved):** the outcome banner *is* the widened last cell of the strip; there is no canvas overlay, so it never covers a node. It shows the status icon (24px), the outcome word in the outcome type (STOPPED in `caught` ink, CONTAINED in `too-late` ink with `ShieldAlert`, BREACH in `missed` ink), and the reason in two lines naming the deciding step and control with their times. For improved + assume-breach: "Login attempt blocked T+120" / "Credentials reset + MFA enforced T+102". CONTAINED names the access first: "Attacker logged in T+120" / "Mailbox collection blocked T+140". The engine's `outcome.reason` is the tooltip. All values come from `simulate()`.
 
 ### Inspector (follows the selected node's job)
 A phase band with the **full** phase name and node code, then the kind icon, node title (16px) and the node kind's description. Sections are 11px band-label headings over 12–13px content. The order depends on the node's job:

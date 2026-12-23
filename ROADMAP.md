@@ -50,8 +50,8 @@ The owner put this ahead of the generated-case work (R1, R2) on 2026-12-02. Afte
   - **Acceptance criteria:**
     - **Fixture: improved playbook, Assume breach, cached AI, proposal of Containment `durationMin` 15 → 34.**
       - Baseline: STOPPED at `attackerLogin`. Furthest step reached is `credentialsEntered` at T+12. Containment ends at T+102.
-      - Modified: STOPPED at `mailboxCollection`. Furthest step reached is `attackerLogin` at T+120. `newlyReached` is `['attackerLogin']`. Mailbox collection at T+140 was prevented by sessions revoked and credentials reset.
-      - Both outcomes are `stopped`, and the comparison still differs: that is the point of the fixture.
+      - Modified: CONTAINED at `mailboxCollection`. Furthest step reached is `attackerLogin` at T+120. `newlyReached` is `['attackerLogin']`. Mailbox collection at T+140 was prevented by sessions revoked and credentials reset.
+      - The outcomes were both `stopped` when this item was built; the second is now `contained`. The comparison still shows which steps differ: that is the point of the fixture.
     - **`validateProposal` rejects, with an error naming the problem:**
       - an unknown `nodeId`, or a setting outside the allow-list (including AI threshold);
       - a wrong value type, or an out-of-range `durationMin`;
@@ -91,8 +91,8 @@ The owner put this ahead of the generated-case work (R1, R2) on 2026-12-02. Afte
 
     | Exercise | Playbook and scenario | Baseline | Checklist proposes | Result of running it |
     |---|---|---|---|---|
-    | X1 | Improved, Assume breach | STOPPED at `attackerLogin` | C1: `contain` `durationMin` 15 → 34 | Login happens at T+120, STOPPED at `mailboxCollection`. Expectation met |
-    | X2 | Improved with `enforceMfa` off, Assume breach | STOPPED at `attackerLogin` | C1 as in X1; C2: `resetCredentials` off | Each: login happens at T+120, STOPPED at `mailboxCollection`. Both met |
+    | X1 | Improved, Assume breach | STOPPED at `attackerLogin` | C1: `contain` `durationMin` 15 → 34 | Login happens at T+120, CONTAINED at `mailboxCollection`. Expectation met |
+    | X2 | Improved with `enforceMfa` off, Assume breach | STOPPED at `attackerLogin` | C1 as in X1; C2: `resetCredentials` off | Each: login happens at T+120, CONTAINED at `mailboxCollection`. Both met |
     | X3 | Improved, Historical | STOPPED at `click`, warned at T+107 | C3: `notify` `notifyReporter` off | Click tried at T+112 and blocked by the domain block. Furthest stays `delivered`. Met |
     | X4 | Improved with `twoPersonApproval` off, Assume breach | BREACH | C4: `twoPersonApproval` on | STOPPED at `attackerLogin`, furthest `credentialsEntered`. Met |
     | X5 | 2016 actual, Assume breach | BREACH | C4 and C5 on `verdict` | Each: still BREACH at T+140, furthest `mailboxCollection`. **Neither met** |
@@ -206,7 +206,7 @@ The generator must be safe by construction. The model only writes the **text of 
   - **Acceptance criteria:**
     - The e2e spec mocks `GET /health` and `POST /redteam` with `route.fulfill` (the fixture case). No real bridge, no real Claude.
     - Click Red-team: a waiting state with Cancel shows. Cancel returns to the previous state with no change.
-    - On success the screen shows `SIMULATION` in the top bar case line, the replay controls work, and a full replay of the improved playbook ends in an outcome banner (BREACH or STOPPED, whichever the engine gives; the test asserts the banner appears, not which one).
+    - On success the screen shows `SIMULATION` in the top bar case line, the replay controls work, and a full replay of the improved playbook ends in an outcome banner (BREACH, CONTAINED or STOPPED, whichever the engine gives; the test asserts the banner appears, not which one).
     - The inspector's empty state shows the generated case's summary and each of the fixture's `evasions`. Back to Podesta 2016 restores the shipped case, its scenarios and its summary, and the evasions list disappears.
     - Bridge refused or HTTP 502 or an invalid case (`evil.com`): a toast says why, the state is unchanged, and the app keeps working. Nothing hangs.
     - The generated case is not restored after a page reload.

@@ -12,15 +12,23 @@ export interface TimelineEvent { tMin: number; side: 'attack' | 'defence'; text:
   status: NodeStatus | 'happened' | 'prevented'; nodeId?: string; stepId?: string; attackId?: string }
 /** A message that reached the user: when, what it said, and which step sent it. */
 export interface DeliveredReply { tMin: number; kind: Reply; nodeId: string }
+/** breach: the whole chain happened. contained: it was stopped, but only after the attacker had used the account.
+ * stopped: it was stopped before that. */
+export type OutcomeKind = 'breach' | 'contained' | 'stopped'
 export interface ReplayResult { ok: true;
   /** warnedAt: set when the chain stopped because a warning reached a user who waits on the reply, and the click
    * never happened. It is the time that warning was delivered. */
-  outcome: { kind: 'breach' | 'stopped'; reason: string; stoppedAtStepId: string | null; warnedAt?: number };
+  outcome: { kind: OutcomeKind; reason: string; stoppedAtStepId: string | null; warnedAt?: number };
   nodeResults: Record<string, NodeResult>; path: Array<{ nodeId: string; viaEdgeId: string | null }>;
   events: TimelineEvent[]; warnings: GraphIssue[];
   /** Replies delivered to the user, in case-time order. The analyst's verdict alone is not one. */
   replies: DeliveredReply[] }
 export type ReplayOutput = ReplayResult | { ok: false; issues: GraphIssue[] }
+
+/** The first time the attacker used the account (ATT&CK T1078, Valid Accounts), or undefined if they never did. */
+export function accountAccess(events: TimelineEvent[]): TimelineEvent | undefined {
+  return events.find((e) => e.side === 'attack' && e.status === 'happened' && /^T1078(\.|$)/.test(e.attackId ?? ''))
+}
 
 /** The case time a replay completes at: its last engine event (0 for no events or no result). */
 export function replayEnd(output: ReplayOutput | null | undefined): number {
@@ -199,10 +207,12 @@ export function simulate(p: Playbook, c: CaseFile, scenarioId: string, ai: Triag
       reason: `${chain[chain.length - 1].label} at T+${happened[happened.length - 1].t}` }
   } else {
     const label = chain.find((x) => x.id === pv.stepId)!.label
+    const access = accountAccess(events)
+    const verb = access ? 'Contained' : 'Stopped'
     const reason = pv.neverClicked
       ? `Stopped at ${label}: a warning reached the user (T+${pv.t})`
-      : `Stopped at ${label}: ${labels(pv.controls)} ${Math.min(...pv.controls.map((k) => controlTimes[k]!)) < pv.t ? 'before' : 'by'} T+${pv.t}`
-    outcome = { kind: 'stopped', stoppedAtStepId: pv.stepId, reason, ...(pv.neverClicked ? { warnedAt: pv.t } : {}) }
+      : `${verb} at ${label}: ${labels(pv.controls)} ${Math.min(...pv.controls.map((k) => controlTimes[k]!)) < pv.t ? 'before' : 'by'} T+${pv.t}${access ? `, after ${access.text} at T+${access.tMin}` : ''}`
+    outcome = { kind: access ? 'contained' : 'stopped', stoppedAtStepId: pv.stepId, reason, ...(pv.neverClicked ? { warnedAt: pv.t } : {}) }
   }
 
   // 5. Status upgrades

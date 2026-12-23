@@ -408,7 +408,7 @@
     "typographyMeta": {
       "outcome": {
         "displayName": "Outcome",
-        "purpose": "BREACH / STOPPED only."
+        "purpose": "BREACH / CONTAINED / STOPPED only."
       },
       "headline": {
         "displayName": "Headline",

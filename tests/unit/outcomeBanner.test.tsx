@@ -75,3 +75,36 @@ describe('historical: the timeline and inspector credit only the warning, like t
     expect(t).toMatch(/Not tested\. A warning reached the user at T\+107 , so the link click was never attempted\./)
   })
 })
+
+describe('contained: the chain was stopped after the attacker got into the account', () => {
+  const slow = (min: number, config = {}) => {
+    const p = structuredClone(PB)
+    const n = p.nodes.find((x) => x.id === 'contain')!
+    n.durationMin = min
+    n.config = { ...n.config, ...config }
+    return p
+  }
+  it('is CONTAINED when the login succeeded and mailbox collection was then blocked', () => {
+    const { R, t } = banner(slow(34), 'assume-breach')
+    expect(R.outcome).toMatchObject({ kind: 'contained', stoppedAtStepId: 'mailboxCollection' })
+    expect(R.outcome.reason).toBe('Contained at Mailbox collected: Sessions revoked, Credentials reset before T+140, after Attacker logs in at T+120')
+    expect(t).toMatch(/Contained Attacker logged in T\+120 Mailbox collection blocked T\+140/)
+  })
+  it('stays STOPPED at the last duration that beats the login (33 minutes, live at T+120)', () => {
+    expect(banner(slow(33), 'assume-breach').R.outcome.kind).toBe('stopped')
+  })
+  it('stays a BREACH when containment is too late for mailbox collection as well', () => {
+    expect(banner(slow(54), 'assume-breach').R.outcome.kind).toBe('breach')
+  })
+  it('follows the login technique, not the step id, so another case gets the same rule', () => {
+    const c = JSON.parse(JSON.stringify(CASE).replaceAll('attackerLogin', 'accountUsed').replaceAll('"T1078"', '"T1078.004"')) as CaseFile
+    expect((simulate(slow(34), c, 'assume-breach', AI) as ReplayResult).outcome.kind).toBe('contained')
+  })
+  it('is drawn in the amber too-late tokens with its own word, never in green', () => {
+    const p = slow(34)
+    const R = simulate(p, CASE, 'assume-breach', AI) as ReplayResult
+    const html = renderToStaticMarkup(<OutcomeBanner result={R} facts={replayFacts(CASE, R, 400, true, 'assume-breach')} playbook={p} />)
+    expect(html).toContain('--pf-status-too-late')
+    expect(html).not.toContain('--pf-status-caught')
+  })
+})

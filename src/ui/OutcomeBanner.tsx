@@ -1,10 +1,17 @@
 // The outcome banner (DESIGN.md, settled): at completion the attack strip's last cell widens into the banner.
 // There is no canvas overlay, so it never covers a node.
-import { ShieldCheck, ShieldX } from 'lucide-react'
-import { CONTROL_LABEL, type ReplayResult } from '@/domain/replay'
+import { ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react'
+import { CONTROL_LABEL, accountAccess, type OutcomeKind, type ReplayResult } from '@/domain/replay'
 import type { ControlId, Playbook } from '@/domain/types'
 import { STEP_EVENT, stepShort, type ReplayFacts } from '@/ui/replayFacts'
 import { STATUS, t } from '@/ui/vocab'
+
+/** Each outcome's word, icon and result colour (DESIGN.md: BREACH uses missed, CONTAINED too-late, STOPPED caught). */
+export const OUTCOME: Record<OutcomeKind, { word: string; css: 'missed' | 'too-late' | 'caught'; icon: typeof ShieldCheck }> = {
+  breach: { word: 'Breach', css: 'missed', icon: ShieldX },
+  contained: { word: 'Contained', css: 'too-late', icon: ShieldAlert },
+  stopped: { word: 'Stopped', css: 'caught', icon: ShieldCheck },
+}
 
 /**
  * The controls that stopped the chain, grouped by the time each went live (engine output), earliest first. Controls
@@ -44,21 +51,26 @@ export function OutcomeBanner({ result: R, facts: F, playbook }: {
   /** Names the step that failed on a breach (second line). Omitted: the engine reason alone. */
   playbook?: Playbook
 }) {
-  const stopped = R.outcome.kind === 'stopped'
-  const f = stopped ? stopFacts(R, F) : null
-  const fail = stopped ? null : firstFailure(R, F, playbook)
-  const css = stopped ? 'caught' : 'missed'
-  const I = stopped ? ShieldCheck : ShieldX
+  const { word, css, icon: I } = OUTCOME[R.outcome.kind]
+  const breach = R.outcome.kind === 'breach'
+  const f = breach ? null : stopFacts(R, F)
+  const fail = breach ? firstFailure(R, F, playbook) : null
+  const access = R.outcome.kind === 'contained' ? accountAccess(R.events) : undefined
   return (
     <div data-measure="outcome-banner" data-testid="outcome-banner" role="status"
       className="flex w-[var(--pf-strip-outcome-w)] shrink-0 items-center gap-1 px-2"
       style={{ background: `var(--pf-status-${css}-wash)`, boxShadow: `inset 0 -2px 0 var(--pf-status-${css}-line)` }} title={R.outcome.reason}>
       <I size={24} strokeWidth={2} style={{ color: `var(--pf-status-${css})` }} aria-hidden />
       <span className="text-2xl font-bold uppercase tracking-[0.02em] [font-stretch:var(--pf-stretch-wide)]" style={{ color: `var(--pf-status-${css})` }}>
-        {stopped ? 'Stopped' : 'Breach'}
+        {word}
       </span>
       <span className="ml-1 flex min-w-0 flex-col text-xs leading-4 whitespace-nowrap">
-        {stopped && f ? (
+        {access && f ? (
+          <>
+            <span className="text-ink">Attacker logged in <span className="font-mono">{t(access.tMin)}</span></span>
+            <span className="text-ink-2">{STEP_EVENT[f.step.id] ?? f.step.label} blocked <span className="font-mono">{t(f.stopEvent.tMin)}</span></span>
+          </>
+        ) : f ? (
           <>
             <span className="text-ink">{STEP_EVENT[f.step.id] ?? f.step.label} blocked <span className="font-mono">{t(f.stopEvent.tMin)}</span></span>
             <span className="text-ink-2">{f.groups.map((g, i) => (

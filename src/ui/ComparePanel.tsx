@@ -3,13 +3,14 @@
 // one undoable edit.
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowRight, ShieldCheck, ShieldX, X } from 'lucide-react'
+import { ArrowRight, X } from 'lucide-react'
 import { Button } from '@/ui/components/ui/button'
 import { simulate, type ReplayResult } from '@/domain/replay'
 import type { CaseFile, Playbook, TriageResult } from '@/domain/types'
 import actualJson from '@/playbooks/actual-2016.json'
 import improvedJson from '@/playbooks/improved-credential-phish.json'
 import { sameGraph, useAppStore } from '@/state/store'
+import { OUTCOME } from '@/ui/OutcomeBanner'
 import { stepShort } from '@/ui/replayFacts'
 import { STATUS, bandLabel, providerName, scenarioShort, t } from '@/ui/vocab'
 import type { NodeStatus } from '@/domain/types'
@@ -55,9 +56,7 @@ const COUNTED: NodeStatus[] = ['caught', 'too-late', 'missed', 'not-reached']
 function Entry({ caseFile, entry, ai, onCanvas, onOpen }: { caseFile: CaseFile; entry: CompareEntry; ai: TriageResult; onCanvas: boolean; onOpen: () => void }) {
   const { playbook, result: r } = entry
   if (!r) return null
-  const stopped = r.outcome.kind === 'stopped'
-  const css = stopped ? 'caught' : 'missed'
-  const I = stopped ? ShieldCheck : ShieldX
+  const { word, css, icon: I } = OUTCOME[r.outcome.kind]
   const d = decidingStep(caseFile, r)
   const use = aiUse(entry)
   const counts = COUNTED.map((st) => ({ st, n: Object.values(r.nodeResults).filter((x) => x.status === st).length })).filter((c) => c.n > 0)
@@ -71,13 +70,13 @@ function Entry({ caseFile, entry, ai, onCanvas, onOpen }: { caseFile: CaseFile; 
         style={{ background: `var(--pf-status-${css}-wash)`, boxShadow: `inset 0 -2px 0 var(--pf-status-${css}-line)` }}>
         <I size={24} strokeWidth={2} style={{ color: `var(--pf-status-${css})` }} aria-hidden />
         <span className="text-2xl font-bold uppercase tracking-[0.02em] [font-stretch:var(--pf-stretch-wide)]" style={{ color: `var(--pf-status-${css})` }}>
-          {stopped ? 'Stopped' : 'Breach'}
+          {word}
         </span>
       </div>
       <p className="text-xs text-ink"><MonoTimes text={r.outcome.reason} /></p>
       {d && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-          <dt className={`${bandLabel} pt-px text-ink-3`}>{stopped ? 'Stopped at' : 'Reached'}</dt>
+          <dt className={`${bandLabel} pt-px text-ink-3`}>{r.outcome.kind === 'breach' ? 'Reached' : `${word} at`}</dt>
           <dd className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
             <span className="text-ink" title={d.step.label}>{stepShort(d.step)}</span>
             <span className="font-mono text-2xs whitespace-nowrap text-ink-2">{d.step.attackId} · {t(d.at)}</span>

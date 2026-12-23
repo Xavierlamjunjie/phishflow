@@ -1,5 +1,5 @@
 import { NODE_TYPES } from './nodeTypes'
-import type { ReplayResult, TimelineEvent } from './replay'
+import type { OutcomeKind, ReplayResult, TimelineEvent } from './replay'
 import type { CaseFile, ControlId, NodeKind, Playbook, PlaybookNode } from './types'
 
 /** A replay event a proposal is based on. id is the event's nodeId (defence) or stepId (attack). */
@@ -10,7 +10,7 @@ export interface StressTestProposal { nodeId: string; setting: string; value: nu
 export type ProposalCheck = { ok: true; proposal: StressTestProposal } | { ok: false; error: string }
 
 export interface StepAt { stepId: string; tMin: number }
-export interface RunSummary { outcome: 'breach' | 'stopped'; stoppedAtStepId: string | null;
+export interface RunSummary { outcome: OutcomeKind; stoppedAtStepId: string | null;
   /** The last attack step that happened, in attack-chain order (null when none did). */
   furthest: StepAt | null;
   happened: StepAt[]; prevented: Array<StepAt & { controls: ControlId[] }> }
@@ -139,7 +139,7 @@ function summarise(run: ReplayResult, caseFile: CaseFile): RunSummary {
     furthest: happened.at(-1) ?? null, happened, prevented }
 }
 
-/** How far the attack got in each run. Two STOPPED outcomes can differ: one may let the attacker into the account. */
+/** How far the attack got in each run. The outcome word alone does not say which steps happened. */
 export function compareRuns(baseline: ReplayResult, modified: ReplayResult, caseFile: CaseFile,
   expectedFurthestStepId: string): RunComparison {
   const b = summarise(baseline, caseFile)
