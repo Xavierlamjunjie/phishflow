@@ -4,7 +4,7 @@ PhishFlow is a phishing response simulator. Start with a suspicious email and fo
 
 **A correct verdict that arrives too late can still lose.**
 
-[Watch the 95-second demo](docs/demo/phishflow-demo.mp4) (captions, no sound). It shows a breach, a live AI reading, and what changes when containment is 19 minutes slower.
+https://github.com/user-attachments/assets/03f95072-aa97-471c-ae81-760271718c23
 
 ![Side-by-side comparison of two playbooks in the Assume breach scenario. The historical workflow ends in mailbox collection and the improved workflow blocks login.](docs/screenshots/compare.png)
 
