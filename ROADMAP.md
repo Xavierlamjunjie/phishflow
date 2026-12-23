@@ -21,12 +21,12 @@ Dependencies are in item order. Do not start an item whose "Depends on" item is 
 
 The owner put this ahead of the generated-case work (R1, R2) on 2026-12-02. After a completed replay, Claude proposes one change to an approved setting on a copy of the playbook, citing the replay events behind it. The owner approves the test, the existing simulator runs it, and a comparison shows how far the attack got in each run. Claude never runs commands, applies a playbook edit or decides a result.
 
-- [ ] **ST1a (M): stress-test contract, validation and run comparison (pure domain code)**
+- [x] **ST1a (M): stress-test contract, validation and run comparison (pure domain code)**
   - **Goal:** `src/domain/stressTest.ts` exports four things, all pure and React-free:
     - the `StressTestProposal` type
     - `validateProposal(x, playbook, result, caseFile)`, which returns `{ ok: true, proposal }` or `{ ok: false, error }`
     - `applyProposal(playbook, proposal)`, which returns a modified copy and never mutates its input
-    - `compareRuns(baseline, modified, caseFile)`
+    - `compareRuns(baseline, modified, caseFile, expectedFurthestStepId)`
   - **Proposal shape** (strict, exactly these keys):
     - `nodeId`: an existing node in the playbook.
     - `setting`: `durationMin`, or a config key from the allow-list below.
@@ -44,7 +44,7 @@ The owner put this ahead of the generated-case work (R1, R2) on 2026-12-02. Afte
     - **furthest attack step reached**: the last step with status `happened`, with its time;
     - every attack step that happened, and every step that was prevented, with the controls that prevented it.
 
-    It also returns `newlyReached`, the attack steps that happened in the modified run but not in the baseline. And it returns `expectationMet`, whether the modified run's furthest step equals `expectedFurthestStepId`. It is derived only from the events of the two runs; no case-specific ids are hard-coded.
+    It also returns `newlyReached`, the attack steps that happened in the modified run but not in the baseline. And it returns `expectationMet`, whether the modified run's furthest step equals `expectedFurthestStepId`. It is derived only from the two runs' own results (events, and step results for the preventing controls); no case-specific ids are hard-coded.
   - **Files to touch:** create `src/domain/stressTest.ts`; create `tests/unit/stressTest.test.ts`.
   - **Files NOT to touch:** `src/domain/replay.ts`, `src/domain/evaluators.ts`, `src/domain/types.ts`, `src/domain/playbookIO.ts`, `src/cases/*`, `src/playbooks/*`, `bridge/*`, `src/ai/*`, `src/ui/*`, `src/state/*`, `package.json`, `DESIGN.md`.
   - **Acceptance criteria:**
@@ -299,3 +299,4 @@ Before any push (the owner decides if and when): run `/code-review` and `/securi
 One line per completed item: date, ID, short summary, commit hash.
 
 - 2026-11-01 · v1 · PhishFlow v1 complete: the case clock replay engine, nine node types with evidence-driven evaluators, the Podesta 2016 case with sourced and reconstructed facts, the two shipped playbooks (2016 actual gives BREACH, improved gives STOPPED, in both scenarios), the locked Matrix Sheet design, the hardened `claude -p` bridge with cached and heuristic fallbacks, Compare mode, SOP export, 275 unit and 28 e2e tests. Commits `8d6fc64..d78341a`, plus the docs commit that adds `README.md`, `CLAUDE.md` and `ROADMAP.md`.
+- 2026-12-23 · ST1a · Stress-test contract in `src/domain/stressTest.ts`: proposal validation, applying a proposal to a copy, and a run comparison that shows how far the attack got even when both runs end STOPPED. 73 new unit tests (422 in total). Commit `4b44e77`.
