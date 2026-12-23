@@ -51,7 +51,7 @@ export function OutcomeBanner({ result: R, facts: F, playbook }: {
   const I = stopped ? ShieldCheck : ShieldX
   return (
     <div data-measure="outcome-banner" data-testid="outcome-banner" role="status"
-      className="flex w-[var(--pf-strip-outcome-w)] shrink-0 items-center gap-2.5 px-3"
+      className="flex w-[var(--pf-strip-outcome-w)] shrink-0 items-center gap-1 px-2"
       style={{ background: `var(--pf-status-${css}-wash)`, boxShadow: `inset 0 -2px 0 var(--pf-status-${css}-line)` }} title={R.outcome.reason}>
       <I size={24} strokeWidth={2} style={{ color: `var(--pf-status-${css})` }} aria-hidden />
       <span className="text-2xl font-bold uppercase tracking-[0.02em] [font-stretch:var(--pf-stretch-wide)]" style={{ color: `var(--pf-status-${css})` }}>

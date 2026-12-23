@@ -26,6 +26,7 @@ async function stepTo(page: Page, at: string, maxSteps = 20) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route('http://127.0.0.1:8787/**', (r) => r.abort('connectionrefused'))
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
@@ -146,3 +147,26 @@ test('moving a node during a replay keeps the results (R24)', async ({ page }) =
   await expect(footer(page, 'headers')).toContainText('Caught')
   await expect(page.getByTestId('state-chip')).toHaveText('Paused')
 })
+
+for (const width of [1280, 1440, 1600]) {
+  test(`the outcome banner shows its whole reason with 34-minute containment at ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await pickScenario(page, /Assume breach/)
+    await node(page, 'contain').click()
+    const duration = page.getByTestId('duration-input')
+    await duration.fill('34')
+    await duration.press('Tab')
+    await stepTo(page, 'T+140')
+    await expect(banner(page)).toContainText('Mailbox collection blocked T+140')
+    await expect(banner(page)).toContainText('Sessions revoked + Credentials reset T+121')
+    // The right edge of the longest text must stay inside the banner, with some padding left.
+    const room = await banner(page).evaluate((el) => {
+      const right = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().right }
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      let text = 0
+      while (walk.nextNode()) text = Math.max(text, right(walk.currentNode))
+      return el.getBoundingClientRect().right - text
+    })
+    expect(room).toBeGreaterThanOrEqual(8)
+  })
+}
