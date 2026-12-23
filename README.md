@@ -6,6 +6,8 @@ PhishFlow is a phishing response simulator. Start with a suspicious email and fo
 
 https://github.com/user-attachments/assets/03f95072-aa97-471c-ae81-760271718c23
 
+95-second demo, captions only, no sound.
+
 ![Side-by-side comparison of two playbooks in the Assume breach scenario. The historical workflow ends in mailbox collection and the improved workflow blocks login.](docs/screenshots/compare.png)
 
 Both playbooks start with the same scenario. The recipient has already clicked the link and entered their password. The historical workflow ends in mailbox collection. The improved workflow blocks the attacker's login. These results come from a simulated timeline.
