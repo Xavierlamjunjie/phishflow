@@ -17,6 +17,62 @@ Dependencies are in item order. Do not start an item whose "Depends on" item is 
 
 ## Up next
 
+### ST1: "Stress-test this replay" (first item ST1a; ST1b to ST1e are outlined below)
+
+The owner put this ahead of the generated-case work (R1, R2) on 2026-12-02. After a completed replay, Claude proposes one change to an approved setting on a copy of the playbook, citing the replay events behind it. The owner approves the test, the existing simulator runs it, and a comparison shows how far the attack got in each run. Claude never runs commands, applies a playbook edit or decides a result.
+
+- [ ] **ST1a (M): stress-test contract, validation and run comparison (pure domain code)**
+  - **Goal:** `src/domain/stressTest.ts` exports four things, all pure and React-free:
+    - the `StressTestProposal` type
+    - `validateProposal(x, playbook, result, caseFile)`, which returns `{ ok: true, proposal }` or `{ ok: false, error }`
+    - `applyProposal(playbook, proposal)`, which returns a modified copy and never mutates its input
+    - `compareRuns(baseline, modified, caseFile)`
+  - **Proposal shape** (strict, exactly these keys):
+    - `nodeId`: an existing node in the playbook.
+    - `setting`: `durationMin`, or a config key from the allow-list below.
+    - `value`.
+    - `citedEvents`: 1 to 5 references of `{ side, id, tMin }`. `id` is the event's `nodeId` (defence) or `stepId` (attack), and each reference must match an event in `result.events` exactly.
+    - `rationale`: a string of at most 400 characters.
+    - `expectedFurthestStepId`: an attack-chain step id.
+  - **Approved settings:**
+    - `durationMin` on any node, an integer with the same bounds as `parsePlaybook`.
+    - Boolean config keys that already exist in `NODE_TYPES[kind].defaultConfig`, for header analysis, URL analysis, containment, user notification and human verdict (`twoPersonApproval`).
+    - `humanVerdict.verdictInput`: `forced-choice` or `free-text`.
+    - Everything else is refused: AI triage config (threshold or weight), report-intake channel, adding or removing nodes or edges, and anything on the case file.
+  - **`compareRuns`** returns, for each run:
+    - outcome kind and stop step;
+    - **furthest attack step reached**: the last step with status `happened`, with its time;
+    - every attack step that happened, and every step that was prevented, with the controls that prevented it.
+
+    It also returns `newlyReached`, the attack steps that happened in the modified run but not in the baseline. And it returns `expectationMet`, whether the modified run's furthest step equals `expectedFurthestStepId`. It is derived only from the events of the two runs; no case-specific ids are hard-coded.
+  - **Files to touch:** create `src/domain/stressTest.ts`; create `tests/unit/stressTest.test.ts`.
+  - **Files NOT to touch:** `src/domain/replay.ts`, `src/domain/evaluators.ts`, `src/domain/types.ts`, `src/domain/playbookIO.ts`, `src/cases/*`, `src/playbooks/*`, `bridge/*`, `src/ai/*`, `src/ui/*`, `src/state/*`, `package.json`, `DESIGN.md`.
+  - **Acceptance criteria:**
+    - **Fixture: improved playbook, Assume breach, cached AI, proposal of Containment `durationMin` 15 → 34.**
+      - Baseline: STOPPED at `attackerLogin`. Furthest step reached is `credentialsEntered` at T+12. Containment ends at T+102.
+      - Modified: STOPPED at `mailboxCollection`. Furthest step reached is `attackerLogin` at T+120. `newlyReached` is `['attackerLogin']`. Mailbox collection at T+140 was prevented by sessions revoked and credentials reset.
+      - Both outcomes are `stopped`, and the comparison still differs: that is the point of the fixture.
+    - **`validateProposal` rejects, with an error naming the problem:**
+      - an unknown `nodeId`, or a setting outside the allow-list (including AI threshold);
+      - a wrong value type, or an out-of-range `durationMin`;
+      - a value equal to the current one, since a no-op proposal is not a test;
+      - an empty `citedEvents`, more than 5 cited events, or a cited event not present in `result.events`;
+      - an `expectedFurthestStepId` that is not a step in `caseFile.attackChain`;
+      - extra keys, `__proto__`, and non-objects. It never throws.
+    - **`applyProposal`** leaves the input playbook deep-equal to its original. The proposal must work on the 2016 playbook too, for example `twoPersonApproval` false → true.
+    - **Event references are checked against the given result**, so a reference copied from a different run is rejected.
+    - **Grep check:** `stressTest.ts` imports no React, DOM or Node module.
+  - **Checks:**
+    - `npx vitest run tests/unit/stressTest.test.ts`
+    - `npm test`, `npm run typecheck`, `npm run e2e`
+    - the grep check used in R1a
+
+**Outlines, not items yet.** Do not build these until each is written up in the item format and the owner approves it:
+- **ST1b, rules-based checklist** (pure domain code, no AI; depends on ST1a). `checklistProposals(playbook, result)` returns valid proposals from fixed rules, for example "control lands within N minutes of an attack step" or "single approver". It comes with 4 to 6 fixed exercises (playbook, scenario, events). This is the baseline the AI has to beat.
+- **ST1c, bridge `POST /stress-test`.** Keeps every existing safeguard. The input is the playbook plus the replay events, the output is one schema-checked proposal, and the client re-runs `validateProposal`.
+- **ST1d, UI.** A "Stress-test this replay" button after a completed replay shows a proposal card with its cited events. **Run test** appears only once validation passes. The comparison panel shows the furthest step reached and the prevented steps side by side. **Keep change** and **Discard** stay with the owner. The panel could use the checklist before the AI is wired in.
+- **ST1e, evaluation.** Run the Claude and checklist suggestions across the fixed exercises and record where each finds a weakness the other misses. Only after that may any doc claim the AI adds value.
+
 ### R1: red-team generator (three items: R1a, R1b, R1c)
 
 The generator must be safe by construction. The model only writes the **text of one phishing email and its signals** (a "variant"). Code, not the model, supplies the attack chain, scenarios, timings, ids, provenance tags and the `SIMULATION` title. Everything the model returns is validated twice (variant shape, then the assembled case) before the app ever sees it.
@@ -226,6 +282,10 @@ Proposed after the 2026-12-05 demo feedback (owner review; each is a separate se
 - **P2. Preparation checklist, outside the replay clock.** A short static checklist (reporting channel, audit logs enabled and retained, escalation contacts, documented authority to reset credentials and revoke sessions), shown beside the playbook and included in the SOP export, never timed. In NIST SP 800-61 Rev. 3, preparation is no longer a lifecycle phase: it maps to the CSF 2.0 Govern, Identify and Protect functions, which happen before an incident, while the replay covers Detect, Respond and Recover. UI item: needs `/impeccable audit` and screenshots.
 - **P3. Fictional workplace mailbox case** for the government-facing demo: a fictional organisation on `.example` domains with a managed mailbox, labelled `SIMULATION`, using the same attack-chain shape so the 15-to-34-minute containment comparison stays the main demo. Podesta stays available as the historical example. Depends on R1a (`parseCase`) and a case selector.
 - **P4. MAS reporting in a separate banking scenario.** Under MAS Notice FSM-N05 the one-hour notification deadline starts when the bank discovers a relevant incident (confirm the exact definitions against the notice before building). The item must define what makes the scenario reportable and when discovery happens on the case clock, and show the simulated escalation running in parallel with containment. The engine walks one path at a time today, so parallel branches are an engine change: size this as at least two items.
+
+Bug to fix (confirmed by reading the code, not yet reproduced in a test):
+- `moveNodes` in `src/state/store.ts` looks up `positions[n.id]` on a plain object, so an imported node whose id is an inherited property name such as `toString` gets an undefined position on any move, which corrupts later saves. Use an own-property check, with a regression test written first.
+- Test hygiene: `inspector.spec.ts`, `replay.spec.ts` and `selection.spec.ts` do not route the bridge URL to `connectionrefused`, which the `CLAUDE.md` test rule requires.
 
 Ideas that came up while writing the roadmap:
 - Variant-specific attack chains: let the generator propose attack steps, and teach the engine bypass rules (for example MFA fatigue defeating `mfaEnforced`). Today a generated case reuses Podesta's chain.
