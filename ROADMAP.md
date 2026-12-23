@@ -17,7 +17,7 @@ Dependencies are in item order. Do not start an item whose "Depends on" item is 
 
 ## Up next
 
-### ST1: "Stress-test this replay" (first item ST1a; ST1b to ST1e are outlined below)
+### ST1: "Stress-test this replay" (items ST1a and ST1b; ST1c to ST1e are outlined below)
 
 The owner put this ahead of the generated-case work (R1, R2) on 2026-12-02. After a completed replay, Claude proposes one change to an approved setting on a copy of the playbook, citing the replay events behind it. The owner approves the test, the existing simulator runs it, and a comparison shows how far the attack got in each run. Claude never runs commands, applies a playbook edit or decides a result.
 
@@ -67,8 +67,55 @@ The owner put this ahead of the generated-case work (R1, R2) on 2026-12-02. Afte
     - `npm test`, `npm run typecheck`, `npm run e2e`
     - the grep check used in R1a
 
+- [ ] **ST1b (M): rules-based checklist (pure domain code, no AI)**
+  - **Depends on:** ST1a.
+  - **Goal:** `src/domain/stressChecklist.ts` exports `checklistProposals(playbook, result, caseFile)`, which returns a list of `{ rule, proposal }` built from five fixed rules. `rule` is `'C1'` to `'C5'` and `proposal` is a `StressTestProposal`. This is the baseline the AI has to beat (ST1e), so it must be a fair one: simple, but not deliberately weak.
+  - **It suggests, it does not simulate.** It reads one finished replay and never calls `simulate`. Its `expectedFurthestStepId` is therefore a prediction that the later run can prove wrong.
+  - **Rules** (at most one proposal per rule, returned in this order). "The blocked step" is the attack step the run prevented. A node "supplies" a control when its result for this run lists it.
+
+    | Rule | Weakness | Fires when | Proposes | Expects furthest |
+    |---|---|---|---|---|
+    | C1 | Thin time margin | A step was blocked, not by a warning; one node supplies all the controls credited with it; that node finished at most 30 minutes before the step | That node's `durationMin` + margin + 1, so it finishes 1 minute too late | The blocked step |
+    | C2 | One control holds the line | A step was blocked, not by a warning; exactly one control is credited; one containment node supplies it | That containment switch off | The blocked step |
+    | C3 | Only the warning was tested | The user never clicked because of a warning (`outcome.warnedAt` is set); one user notification node supplies it, with exactly one of its two switches on | That switch off | The current furthest step |
+    | C4 | Single approver | A human verdict node's result is `missed` and `twoPersonApproval` is not on | `twoPersonApproval` on | The last step that had happened when that verdict finished |
+    | C5 | Free-text verdict | A human verdict node's result is `missed` and `verdictInput` is `free-text` | `verdictInput` to `forced-choice` | Same as C4 |
+
+    - C1 to C3 test what a passing playbook depends on. C4 and C5 try a fix on a failing one.
+    - C4 and C5 use the first missed verdict node in playbook order.
+    - A rule returns nothing when it has no step to expect, or when its proposal would fail `validateProposal` (for example a duration over the limit).
+    - The 30-minute limit is one named constant. It is a judgement call, not a sourced figure, and the code comment says so.
+  - **Cited events:** C1 to C3 cite the node's event and the blocked step's event. C4 and C5 cite the verdict node's event.
+  - **Rationale:** one plain sentence from a fixed template per rule, with this run's node label and times filled in. A long imported label is cut so the sentence stays within 400 characters.
+  - **Exercises:** `tests/unit/fixtures/stressExercises.ts` exports the six below as `{ id, playbook, scenarioId }`, so ST1e can reuse them. They live with the tests because the app does not need them. All use the Podesta case with its cached AI result. Each is a shipped playbook, or a copy with one setting changed.
+
+    | Exercise | Playbook and scenario | Baseline | Checklist proposes | Result of running it |
+    |---|---|---|---|---|
+    | X1 | Improved, Assume breach | STOPPED at `attackerLogin` | C1: `contain` `durationMin` 15 → 34 | Login happens at T+120, STOPPED at `mailboxCollection`. Expectation met |
+    | X2 | Improved with `enforceMfa` off, Assume breach | STOPPED at `attackerLogin` | C1 as in X1; C2: `resetCredentials` off | Each: login happens at T+120, STOPPED at `mailboxCollection`. Both met |
+    | X3 | Improved, Historical | STOPPED at `click`, warned at T+107 | C3: `notify` `notifyReporter` off | Click tried at T+112 and blocked by the domain block. Furthest stays `delivered`. Met |
+    | X4 | Improved with `twoPersonApproval` off, Assume breach | BREACH | C4: `twoPersonApproval` on | STOPPED at `attackerLogin`, furthest `credentialsEntered`. Met |
+    | X5 | 2016 actual, Assume breach | BREACH | C4 and C5 on `verdict` | Each: still BREACH at T+140, furthest `mailboxCollection`. **Neither met** |
+    | X6 | Improved with `contain` `durationMin` 0, Assume breach | STOPPED at `attackerLogin`, 33-minute margin | Nothing | Not run |
+
+    X5 matters most: no single setting rescues the 2016 workflow, and the checklist must be shown to be wrong there. X6 shows it can stay quiet.
+  - **Files to touch:** create `src/domain/stressChecklist.ts`; create `tests/unit/stressChecklist.test.ts`; create `tests/unit/fixtures/stressExercises.ts`.
+  - **Files NOT to touch:** `src/domain/stressTest.ts` (import only), `src/domain/replay.ts`, `src/domain/evaluators.ts`, `src/domain/types.ts`, `src/domain/nodeTypes.ts`, `src/domain/playbookIO.ts`, `src/cases/*`, `src/playbooks/*`, `bridge/*`, `src/ai/*`, `src/ui/*`, `src/state/*`, `package.json`, `DESIGN.md`.
+  - **Acceptance criteria:**
+    - Each exercise gives exactly the proposals in the table: rule, node, setting, value, cited events and expected step.
+    - Applying each proposal with `applyProposal`, replaying it and calling `compareRuns` gives the result in the table, including `expectationMet: false` for both X5 proposals.
+    - Every proposal returned, across all exercises in both scenarios, passes `validateProposal` for that run.
+    - C1 fires at a margin of exactly 30 minutes and not at 31. Its proposal always finishes exactly 1 minute after the blocked step.
+    - C1 and C2 return nothing when two containment nodes both supply the credited control, because changing one of them would not test it.
+    - C3 returns nothing when both notification switches are on, or when the warning came from the human verdict's own reply (`forward-to-it` intake).
+    - A verdict node that was not reached, or was not missed, never triggers C4 or C5.
+    - It works on a case with other step ids (as in the ST1a test), so no Podesta step id is hard-coded.
+    - A playbook with a very long node label still gives a valid rationale.
+    - Pure and deterministic: the inputs are not mutated, and the same inputs give the same list. `stressChecklist.ts` imports no React, DOM or Node module.
+  - **Known limits, to state in the code comment:** each proposal changes one setting, so it cannot find weaknesses that need two changes together. The exercises share one case, so they show whether the rules work, not how well they generalise.
+  - **Checks:** `npx vitest run tests/unit/stressChecklist.test.ts`; `npm test`; `npm run typecheck`; `npm run e2e`; `grep -nE "from ['\"](react|node:)|document\.|window\.|localStorage|simulate\(" src/domain/stressChecklist.ts` prints nothing.
+
 **Outlines, not items yet.** Do not build these until each is written up in the item format and the owner approves it:
-- **ST1b, rules-based checklist** (pure domain code, no AI; depends on ST1a). `checklistProposals(playbook, result)` returns valid proposals from fixed rules, for example "control lands within N minutes of an attack step" or "single approver". It comes with 4 to 6 fixed exercises (playbook, scenario, events). This is the baseline the AI has to beat.
 - **ST1c, bridge `POST /stress-test`.** Keeps every existing safeguard. The input is the playbook plus the replay events, the output is one schema-checked proposal, and the client re-runs `validateProposal`.
 - **ST1d, UI.** A "Stress-test this replay" button after a completed replay shows a proposal card with its cited events. **Run test** appears only once validation passes. The comparison panel shows the furthest step reached and the prevented steps side by side. **Keep change** and **Discard** stay with the owner. The panel could use the checklist before the AI is wired in.
 - **ST1e, evaluation.** Run the Claude and checklist suggestions across the fixed exercises and record where each finds a weakness the other misses. Only after that may any doc claim the AI adds value.
